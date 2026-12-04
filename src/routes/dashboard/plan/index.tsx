@@ -73,13 +73,15 @@ export default component$(() => {
                 }),
             });
             const data = await res.json();
-            if (res.ok && data.checkoutUrl) {
+            if (res.ok && data.transactionId) {
+                window.location.href = `/products/after-motion/pricing?_ptxn=${encodeURIComponent(data.transactionId)}&plan=${planSlug}`;
+            } else if (res.ok && data.checkoutUrl) {
                 window.location.href = data.checkoutUrl;
             } else {
-                window.location.href = `/products/after-motion/pricing?plan=${planSlug}`;
+                actionError.value = data.error || "Unable to start checkout session right now.";
             }
         } catch {
-            window.location.href = `/products/after-motion/pricing?plan=${planSlug}`;
+            actionError.value = "Network error while starting checkout. Please try again.";
         } finally {
             busyAction.value = null;
         }
@@ -209,7 +211,7 @@ export default component$(() => {
                                     type="button"
                                     disabled={busyAction.value !== null}
                                     onClick$={() => startCheckout("pri_01m52g5bsnbqhd579r55zp1ah5", "annual")}
-                                    class="px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs rounded-[4px] transition-all cursor-pointer shadow-sm disabled:opacity-50"
+                                    class="px-4 py-2.5 bg-[#1E60FE] hover:bg-[#1650E0] text-white font-semibold text-xs rounded-[4px] transition-all cursor-pointer shadow-sm disabled:opacity-50"
                                 >
                                     {busyAction.value === "annual" ? "Starting Checkout..." : "Upgrade to After Motion Pro →"}
                                 </button>
@@ -258,13 +260,13 @@ export default component$(() => {
                 </div>
 
                 {/* Yearly */}
-                <div class="bg-white dark:bg-[#120e24] border-2 border-purple-500/50 rounded-[6px] p-5 flex flex-col justify-between relative">
-                    <div class="absolute -top-2.5 right-4 bg-purple-600 text-white text-[9px] font-bold font-['JetBrains_Mono',monospace] uppercase px-2 py-0.5 rounded-[2px]">
+                <div class="bg-white dark:bg-[#0b0c11]/85 border-2 border-[#1E60FE] rounded-[6px] p-5 flex flex-col justify-between relative">
+                    <div class="absolute -top-2.5 right-4 bg-[#1E60FE] text-white text-[9px] font-bold font-['JetBrains_Mono',monospace] uppercase px-2 py-0.5 rounded-[2px]">
                         Save 33%
                     </div>
                     <div>
                         <div class="flex items-center justify-between mb-2">
-                            <span class="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-purple-600 dark:text-purple-300">
+                            <span class="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#1E60FE] dark:text-[#60A5FA]">
                                 7-Day Free Trial
                             </span>
                             {isPro && normalizedPlan === "ANNUAL" && (
@@ -284,7 +286,7 @@ export default component$(() => {
                         type="button"
                         disabled={busyAction.value !== null}
                         onClick$={() => startCheckout("pri_01m52g5bsnbqhd579r55zp1ah5", "annual")}
-                        class="mt-6 w-full py-2 px-3 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold rounded-[4px] transition-all cursor-pointer shadow-sm"
+                        class="mt-6 w-full py-2 px-3 bg-[#1E60FE] hover:bg-[#1650E0] text-white text-xs font-semibold rounded-[4px] transition-all cursor-pointer shadow-sm"
                     >
                         {busyAction.value === "annual" ? "Redirecting..." : "Choose Annual"}
                     </button>

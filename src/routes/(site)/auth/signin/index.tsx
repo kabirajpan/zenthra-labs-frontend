@@ -3,6 +3,13 @@ import { component$, useSignal, $ } from "@builder.io/qwik";
 import { DocumentHead, useNavigate } from "@builder.io/qwik-city";
 import { notify } from "~/lib/notify";
 
+const getSafeRedirect = () => {
+    if (typeof window === "undefined") return null;
+    const raw = new URLSearchParams(window.location.search).get("redirect");
+    if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw;
+    return null;
+};
+
 export default component$(() => {
     const authType = useSignal<"email" | "phone">("email");
     const email = useSignal("");
@@ -66,7 +73,10 @@ export default component$(() => {
             }
             
             setTimeout(() => {
-                if (data.user.role === "ADMIN") {
+                const redirectTarget = getSafeRedirect();
+                if (redirectTarget) {
+                    nav(redirectTarget);
+                } else if (data.user.role === "ADMIN") {
                     nav("/admin/dashboard");
                 } else {
                     nav("/dashboard");
@@ -130,7 +140,10 @@ export default component$(() => {
                             }
                             
                             setTimeout(() => {
-                                if (data.user?.role === "ADMIN") {
+                                const redirectTarget = getSafeRedirect();
+                                if (redirectTarget) {
+                                    nav(redirectTarget);
+                                } else if (data.user?.role === "ADMIN") {
                                     nav("/admin/dashboard");
                                 } else {
                                     nav("/dashboard");
@@ -179,7 +192,10 @@ export default component$(() => {
                             }
                             
                             setTimeout(() => {
-                                if (data.user?.role === "ADMIN") {
+                                const redirectTarget = getSafeRedirect();
+                                if (redirectTarget) {
+                                    nav(redirectTarget);
+                                } else if (data.user?.role === "ADMIN") {
                                     nav("/admin/dashboard");
                                 } else {
                                     nav("/dashboard");
