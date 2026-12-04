@@ -18,16 +18,16 @@ interface ProductSession {
 export default component$(() => {
     const products = useSignal<ProductSession[]>([
         {
-            id: "morphex",
-            name: "Morphex",
+            id: "after-motion",
+            name: "After Motion",
             description: "Advanced on-device timeline video compositor, GPU shaders, and motion graphics editor.",
             status: "active",
             lastLogin: "Today, 6:42 PM",
             device: "Android",
             ip: "192.168.1.14",
             badgeColor: "#8b5cf6",
-            launchUrl: "https://zenthralabs.dev/products/morphex",
-            iconLetter: "MX"
+            launchUrl: "https://zenthralabs.dev/products/after-motion",
+            iconLetter: "AM"
         },
         {
             id: "zenthree",
@@ -175,7 +175,13 @@ export default component$(() => {
 
     const visibleProducts = useComputed$(() => {
         return products.value
-            .filter(p => userLoggedInProducts.value.includes(p.id))
+            .filter((p) => {
+                if (userLoggedInProducts.value.includes(p.id)) return true;
+                return (
+                    p.id === "after-motion" &&
+                    (userLoggedInProducts.value.includes("morphex") || userLoggedInProducts.value.includes("morph-x"))
+                );
+            })
             .map(p => {
                 const status: "active" | "offline" = "active";
                 let deviceVal = "";
@@ -196,7 +202,7 @@ export default component$(() => {
                     deviceVal = "macOS";
                 } else {
                     // Fallback defaults if no device info matched
-                    if (p.id === "morphex" || p.id === "after-motion") {
+                    if (p.id === "after-motion") {
                         deviceVal = "Android";
                     } else if (p.id === "zenfile") {
                         deviceVal = "Linux";
@@ -205,7 +211,7 @@ export default component$(() => {
                     }
                 }
 
-                if (p.id === "morphex" || p.id === "after-motion") {
+                if (p.id === "after-motion") {
                     ipVal = clientIp.value || "192.168.1.14";
                     const nowTime = new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
                     loginVal = `Today, ${nowTime}`;

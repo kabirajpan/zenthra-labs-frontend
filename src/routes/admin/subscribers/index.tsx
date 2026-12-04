@@ -32,6 +32,7 @@ export default component$(() => {
         totalActive: 0,
         monthlyCount: 0,
         yearlyCount: 0,
+        lifetimeCount: 0,
         paddleCount: 0,
         dodoCount: 0,
         mrr: 0,
@@ -43,7 +44,7 @@ export default component$(() => {
 
     // Filter controls
     const searchQuery = useSignal("");
-    const planFilter = useSignal<"ALL" | "MONTHLY" | "ANNUAL">("ALL");
+    const planFilter = useSignal<"ALL" | "MONTHLY" | "ANNUAL" | "LIFETIME">("ALL");
     const statusFilter = useSignal<"all" | "active" | "expiring_soon" | "expired">("active");
     const providerFilter = useSignal<"ALL" | "PADDLE" | "DODO">("ALL");
 
@@ -349,6 +350,17 @@ export default component$(() => {
                         >
                             Yearly ★
                         </button>
+                        <button
+                            onClick$={() => { planFilter.value = "LIFETIME"; currentPage.value = 1; }}
+                            class={[
+                                "px-2.5 py-1 text-[11px] font-semibold rounded-[3px] transition-all cursor-pointer",
+                                planFilter.value === "LIFETIME"
+                                    ? "bg-white dark:bg-[#252839] text-[#1b1b21] dark:text-white shadow-xs"
+                                    : "text-[#767683] dark:text-[#94a3b8] hover:text-[#1b1b21] dark:hover:text-white"
+                            ].join(" ")}
+                        >
+                            Lifetime ∞
+                        </button>
                     </div>
 
                     {/* Status Filter */}
@@ -418,6 +430,7 @@ export default component$(() => {
                                 </tr>
                             ) : (
                                 paginatedSubscribers.map((sub) => {
+                                    const isLifetime = sub.proPlan === "LIFETIME";
                                     const isAnnual = sub.proPlan === "ANNUAL";
                                     const subId = sub.paddleSubscriptionId || sub.dodoSubscriptionId || "-";
                                     const custId = sub.paddleCustomerId || sub.dodoCustomerId;
@@ -429,7 +442,11 @@ export default component$(() => {
                                                 <div class="flex items-center gap-3">
                                                     <div class={[
                                                         "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold font-['Syne',sans-serif] shrink-0 text-white shadow-xs",
-                                                        isAnnual ? "bg-gradient-to-tr from-amber-600 to-yellow-500" : "bg-gradient-to-tr from-blue-600 to-indigo-500"
+                                                        isLifetime
+                                                            ? "bg-gradient-to-tr from-emerald-600 to-teal-500"
+                                                            : isAnnual
+                                                                ? "bg-gradient-to-tr from-amber-600 to-yellow-500"
+                                                                : "bg-gradient-to-tr from-blue-600 to-indigo-500"
                                                     ].join(" ")}>
                                                         {sub.firstName?.[0] || "U"}{sub.lastName?.[0] || ""}
                                                     </div>
@@ -453,7 +470,12 @@ export default component$(() => {
 
                                             {/* Plan Badge */}
                                             <td class="py-3.5 px-4 whitespace-nowrap">
-                                                {isAnnual ? (
+                                                {isLifetime ? (
+                                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                                                        <span>∞</span>
+                                                        <span>LIFETIME ($69.99)</span>
+                                                    </span>
+                                                ) : isAnnual ? (
                                                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-[11px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
                                                         <span>★</span>
                                                         <span>ANNUAL ($39.99/yr)</span>

@@ -1,4 +1,16 @@
 {
+  "redirects": [
+    { "source": "/products/morphex", "destination": "/products/after-motion", "permanent": true },
+    { "source": "/products/morphex/", "destination": "/products/after-motion", "permanent": true },
+    { "source": "/products/morphex/pricing", "destination": "/products/after-motion/pricing", "permanent": true },
+    { "source": "/products/morphex/pricing/", "destination": "/products/after-motion/pricing", "permanent": true },
+    { "source": "/products/morphex/blog", "destination": "/products/after-motion/blog", "permanent": true },
+    { "source": "/products/morphex/blog/", "destination": "/products/after-motion/blog", "permanent": true },
+    { "source": "/products/morph-x", "destination": "/products/after-motion", "permanent": true },
+    { "source": "/products/morph-x/", "destination": "/products/after-motion", "permanent": true },
+    { "source": "/products/aftermotion", "destination": "/products/after-motion", "permanent": true },
+    { "source": "/products/aftermotion/", "destination": "/products/after-motion", "permanent": true }
+  ],
   "rewrites": [
     { "source": "/privacy", "destination": "/legal/privacy/" },
     { "source": "/privacy/", "destination": "/legal/privacy/" },

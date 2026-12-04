@@ -7,6 +7,9 @@ export default component$(() => {
     const userEmail = useSignal("...");
     const userRole = useSignal("USER");
     const userJoined = useSignal("...");
+    const isPro = useSignal(false);
+    const proPlan = useSignal<string | null>(null);
+    const proExpiresAt = useSignal<string | null>(null);
     const clientIp = useSignal("Detecting...");
     const clientDevice = useSignal("Detecting...");
     const apiLatency = useSignal<number | null>(null);
@@ -62,6 +65,9 @@ export default component$(() => {
                     userName.value = data.user.firstName;
                     userEmail.value = data.user.email || data.user.phoneNumber || "N/A";
                     userRole.value = data.user.role;
+                    isPro.value = Boolean(data.user.isPro);
+                    proPlan.value = data.user.proPlan || null;
+                    proExpiresAt.value = data.user.proExpiresAt || null;
                     const createdStr = data.user.createdAt;
                     const utcStr = createdStr ? (createdStr.endsWith("Z") || createdStr.includes("+") ? createdStr : `${createdStr}Z`) : null;
                     userJoined.value = utcStr ? new Date(utcStr).toLocaleDateString("en-US", {
@@ -215,20 +221,32 @@ export default component$(() => {
                 {/* Plan Panel */}
                 <div class="bg-white/50 dark:bg-[#0c0d12]/40 border border-[#c6c5d3] dark:border-[#1c1d24] rounded-[4px] p-5 shadow-sm flex flex-col justify-between backdrop-blur-sm">
                     <div>
-                        <h3 class="font-['Syne',sans-serif] font-bold text-sm text-[#1b1b21] dark:text-white mb-0.5">Clearance Status</h3>
-                        <p class="text-[11px] text-[#454651] dark:text-[#94a3b8] mb-4">Workspace authorization properties</p>
+                        <h3 class="font-['Syne',sans-serif] font-bold text-sm text-[#1b1b21] dark:text-white mb-0.5">Subscription Status</h3>
+                        <p class="text-[11px] text-[#454651] dark:text-[#94a3b8] mb-4">After Motion Pro license &amp; workspace clearance</p>
 
                         <div class="space-y-2.5">
                             <div class="flex justify-between items-center text-xs pb-2 border-b border-neutral-200 dark:border-white/[0.04]">
-                                <span class="text-neutral-500 dark:text-[#94a3b8] font-medium">Billing Period</span>
+                                <span class="text-neutral-500 dark:text-[#94a3b8] font-medium">Active Plan</span>
                                 <span class="text-emerald-600 dark:text-emerald-400 font-bold font-mono">
-                                    {userRole.value === "ADMIN" ? "N/A" : "Monthly"}
+                                    {isPro.value
+                                        ? `Pro (${proPlan.value === "LIFETIME" ? "Lifetime" : proPlan.value === "ANNUAL" ? "Annual" : "Monthly"})`
+                                        : userRole.value === "ADMIN"
+                                            ? "Admin Access"
+                                            : "Starter (Free)"}
                                 </span>
                             </div>
                             <div class="flex justify-between items-center text-xs pb-2 border-b border-neutral-200 dark:border-white/[0.04]">
                                 <span class="text-neutral-500 dark:text-[#94a3b8] font-medium">Next Renewal</span>
                                 <span class="text-neutral-900 dark:text-white font-semibold">
-                                    {userRole.value === "ADMIN" ? "Lifetime License" : "July 27, 2026"}
+                                    {isPro.value
+                                        ? proPlan.value === "LIFETIME"
+                                            ? "Never Expires"
+                                            : proExpiresAt.value
+                                                ? new Date(proExpiresAt.value).toLocaleDateString("en-US", {
+                                                    year: "numeric", month: "short", day: "numeric", timeZone: "Asia/Kolkata"
+                                                })
+                                                : "Active"
+                                        : "No renewal"}
                                 </span>
                             </div>
                             <div class="flex justify-between items-center text-xs pb-2 border-b border-neutral-200 dark:border-white/[0.04]">
@@ -236,9 +254,15 @@ export default component$(() => {
                                 <span class="text-neutral-900 dark:text-white font-semibold uppercase">{userRole.value}</span>
                             </div>
                             <div class="flex justify-between items-center text-xs">
-                                <span class="text-neutral-500 dark:text-[#94a3b8] font-medium">Plan Cost</span>
+                                <span class="text-neutral-500 dark:text-[#94a3b8] font-medium">Plan Rate</span>
                                 <span class="text-amber-600 dark:text-amber-500 font-bold font-mono">
-                                    {userRole.value === "ADMIN" ? "$0.00 / mo" : "$0.00 / free sandbox"}
+                                    {isPro.value
+                                        ? proPlan.value === "LIFETIME"
+                                            ? "$69.99 once"
+                                            : proPlan.value === "ANNUAL"
+                                                ? "$39.99 / yr"
+                                                : "$4.99 / mo"
+                                        : "$0.00 / free"}
                                 </span>
                             </div>
                         </div>

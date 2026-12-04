@@ -1,1 +1,5 @@
-export { default, head } from "../morphex/index";
+import type { RequestHandler } from "@builder.io/qwik-city";
+
+export const onGet: RequestHandler = async ({ redirect }) => {
+    throw redirect(301, "/products/after-motion");
+};

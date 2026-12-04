@@ -34,7 +34,7 @@ export interface SubscriberItem {
     role: "USER" | "ADMIN";
     isPro: boolean;
     isActive: boolean;
-    proPlan: "MONTHLY" | "ANNUAL" | string;
+    proPlan: "MONTHLY" | "ANNUAL" | "LIFETIME" | string;
     proExpiresAt: string | null;
     daysRemaining: number | null;
     provider: "PADDLE" | "DODO" | string;
@@ -50,6 +50,7 @@ export interface SubscriberSummary {
     totalActive: number;
     monthlyCount: number;
     yearlyCount: number;
+    lifetimeCount?: number;
     paddleCount: number;
     dodoCount: number;
     mrr: number;
@@ -64,7 +65,7 @@ export interface TransactionItem {
     customerId?: string | null;
     amount: number;
     currency: string;
-    plan: "MONTHLY" | "ANNUAL" | string;
+    plan: "MONTHLY" | "ANNUAL" | "LIFETIME" | string;
     status: "COMPLETED" | "REFUNDED" | "FAILED" | string;
     createdAt: string;
     user?: {
@@ -94,6 +95,7 @@ export interface RevenueData {
     activeSubscribers: number;
     monthlySubscribers: number;
     yearlySubscribers: number;
+    lifetimeSubscribers?: number;
     arpu: number;
     paddle: {
         subscribers: number;

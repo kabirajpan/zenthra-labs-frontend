@@ -1,1 +1,1 @@
-export { default, head } from "../products/morphex/pricing/index";
+export { default, head } from "../products/after-motion/pricing/index";

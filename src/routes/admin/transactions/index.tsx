@@ -52,7 +52,7 @@ export default component$(() => {
     // Filter Controls
     const searchQuery = useSignal("");
     const providerFilter = useSignal<"ALL" | "PADDLE" | "DODO">("ALL");
-    const planFilter = useSignal<"ALL" | "MONTHLY" | "ANNUAL">("ALL");
+    const planFilter = useSignal<"ALL" | "MONTHLY" | "ANNUAL" | "LIFETIME">("ALL");
     const statusFilter = useSignal<"ALL" | "COMPLETED" | "REFUNDED" | "FAILED">("ALL");
 
     // Pagination
@@ -337,6 +337,7 @@ export default component$(() => {
                         <option value="ALL">All Plans</option>
                         <option value="MONTHLY">Monthly</option>
                         <option value="ANNUAL">Annual ★</option>
+                        <option value="LIFETIME">Lifetime ∞</option>
                     </select>
 
                     {/* Status */}
@@ -393,6 +394,7 @@ export default component$(() => {
                                 </tr>
                             ) : (
                                 paginatedTransactions.map((tx) => {
+                                    const isLifetime = tx.plan === "LIFETIME";
                                     const isAnnual = tx.plan === "ANNUAL";
                                     const displayId = tx.providerPaymentId || tx.id;
 
@@ -449,7 +451,11 @@ export default component$(() => {
 
                                             {/* Plan */}
                                             <td class="py-3.5 px-4 whitespace-nowrap">
-                                                {isAnnual ? (
+                                                {isLifetime ? (
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                                                        ∞ Lifetime
+                                                    </span>
+                                                ) : isAnnual ? (
                                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
                                                         ★ Annual
                                                     </span>

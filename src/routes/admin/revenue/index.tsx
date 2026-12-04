@@ -385,7 +385,7 @@ export default component$(() => {
                     <h3 class="text-xs font-bold text-[#1b1b21] dark:text-white font-['Syne',sans-serif] uppercase tracking-wider">
                         Subscription Plan Share
                     </h3>
-                    <p class="text-[11px] text-[#767683] dark:text-[#94a3b8] mt-0.5">Annual ($39.99) vs Monthly ($4.99)</p>
+                    <p class="text-[11px] text-[#767683] dark:text-[#94a3b8] mt-0.5">Annual ($39.99) · Monthly ($4.99) · Lifetime ($69.99)</p>
 
                     <div class="mt-4 space-y-3">
                         {/* Annual */}
@@ -419,6 +419,24 @@ export default component$(() => {
                                     class="h-full bg-blue-500 rounded-full"
                                     style={{
                                         width: `${revenue.value.activeSubscribers > 0 ? (revenue.value.monthlySubscribers / revenue.value.activeSubscribers) * 100 : 0}%`
+                                    }}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Lifetime */}
+                        <div>
+                            <div class="flex items-center justify-between text-xs mb-1">
+                                <span class="font-semibold text-emerald-600 dark:text-emerald-400">∞ Lifetime Tier</span>
+                                <span class="font-bold text-[#1b1b21] dark:text-white">
+                                    {revenue.value.lifetimeSubscribers || 0} users ({revenue.value.activeSubscribers > 0 ? Math.round(((revenue.value.lifetimeSubscribers || 0) / revenue.value.activeSubscribers) * 100) : 0}%)
+                                </span>
+                            </div>
+                            <div class="w-full h-2 rounded-full bg-[#f1f0f5] dark:bg-[#1a1b26] overflow-hidden">
+                                <div
+                                    class="h-full bg-emerald-500 rounded-full"
+                                    style={{
+                                        width: `${revenue.value.activeSubscribers > 0 ? ((revenue.value.lifetimeSubscribers || 0) / revenue.value.activeSubscribers) * 100 : 0}%`
                                     }}
                                 />
                             </div>

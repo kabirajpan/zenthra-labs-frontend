@@ -55,7 +55,7 @@ const ZenFileThumbnail = component$(() => (
 ));
 
 const AfterMotionThumbnail = component$(() => (
-    <div class="w-full h-full bg-[#0b0813] relative overflow-hidden flex items-center justify-center py-2">
+    <div class="w-full h-full bg-[#040814] relative overflow-hidden flex items-center justify-center py-2">
         <div 
             class="absolute inset-0 bg-cover bg-center blur-md opacity-20 scale-110"
             style="background-image: url('/assets/screenshots/after-motion/android-medium-1.png');"
@@ -432,26 +432,26 @@ export default component$(() => {
                             </div>
                         </div>
 
-                        {/* 3. MORPHEX */}
+                        {/* 3. After Motion */}
                         <div class="bg-white dark:bg-[#0e1017] border border-[#c6c5d3] dark:border-[#1e2230] rounded-[4px] overflow-hidden flex flex-col hover:border-[#4352a5] dark:hover:border-[#5c6bc0]/60 hover:-translate-y-1 transition-all duration-200 shadow-sm">
                             <div class="aspect-[16/10] overflow-hidden border-b border-[#c6c5d3] dark:border-[#1e2230] bg-[#fbf8ff] dark:bg-[#07080d]">
                                 <AfterMotionThumbnail />
                             </div>
                             <div class="p-6 flex flex-col flex-grow">
                                 <div class="flex items-center justify-between gap-2 mb-2">
-                                    <p class="text-[10px] font-['JetBrains_Mono',monospace] uppercase tracking-widest text-[#4352a5] dark:text-[#818cf8]">Motion &amp; Video Editor</p>
-                                    <span class="text-[9px] font-['JetBrains_Mono',monospace] px-2 py-0.5 rounded-[2px] bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium">Desktop Soon</span>
+                                    <p class="text-[10px] font-['JetBrains_Mono',monospace] uppercase tracking-widest text-[#1E60FE] dark:text-[#60A5FA]">Motion &amp; Video Editor</p>
+                                    <span class="text-[9px] font-['JetBrains_Mono',monospace] px-2 py-0.5 rounded-[2px] bg-[#1E60FE]/10 text-[#1E60FE] dark:text-[#60A5FA] border border-[#1E60FE]/30 font-semibold">Desktop Soon</span>
                                 </div>
                                 <h3 class="font-['Syne',sans-serif] text-xl font-bold text-[#1b1b21] dark:text-white mb-1">
-                                    Morphex
+                                    After Motion
                                 </h3>
-                                <p class="text-[11px] font-['JetBrains_Mono',monospace] text-purple-600 dark:text-purple-400/90 mb-2 font-medium">Shape the Motion</p>
+                                <p class="text-[11px] font-['JetBrains_Mono',monospace] text-[#1E60FE] dark:text-[#60A5FA] mb-2 font-medium">Shape the Motion</p>
                                 <p class="text-[#454651] dark:text-[#94a3b8] text-sm leading-relaxed flex-grow">A high-performance motion graphics and video editor built for creators. Non-destructive multi-layer timeline, bezier keyframe curves, and ultra-fast Rust engine without cloud rendering delays.</p>
                                 <div class="mt-6 flex flex-wrap gap-2.5">
-                                    <a href="/products/morphex" class="inline-block py-2 px-5 bg-[#5c6bc0] text-white font-medium rounded-[4px] text-sm hover:brightness-110 transition-all">
+                                    <a href="/products/after-motion" class="inline-block py-2 px-5 bg-[#1E60FE] hover:bg-[#2563EB] text-white font-medium rounded-[4px] text-sm transition-all">
                                         View Details
                                     </a>
-                                    <a href="/products/morphex/pricing" class="inline-block py-2 px-3 border border-[#c6c5d3] dark:border-[#1e2230] text-[#1b1b21] dark:text-white font-medium rounded-[4px] text-sm hover:bg-[#f5f2fa] dark:hover:bg-[#151928] hover:border-[#4352a5] dark:hover:border-[#312e81] transition-all">
+                                    <a href="/products/after-motion/pricing" class="inline-block py-2 px-3 border border-[#c6c5d3] dark:border-[#1e2230] text-[#1b1b21] dark:text-white font-medium rounded-[4px] text-sm hover:bg-[#f5f2fa] dark:hover:bg-[#151928] hover:border-[#4352a5] dark:hover:border-[#312e81] transition-all">
                                         Pricing
                                     </a>
                                     <a 
