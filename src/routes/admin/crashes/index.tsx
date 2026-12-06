@@ -181,6 +181,8 @@ export default component$(() => {
     const isDownloading = useSignal(false);
     const searchQuery = useSignal("");
     const selectedId = useSignal<string | null>(null);
+    const selectedIds = useSignal<string[]>([]);
+    const isBulkUpdating = useSignal(false);
 
     const editStatus = useSignal<CrashStatus>("OPEN");
     const editNotes = useSignal("");
@@ -380,6 +382,82 @@ export default component$(() => {
         editStatus.value = crash.status;
         editNotes.value = crash.adminNotes || "";
         confirmDelete.value = false;
+    });
+
+    const toggleSelectId$ = $((id: string) => {
+        const cur = selectedIds.value;
+        if (cur.includes(id)) {
+            selectedIds.value = cur.filter((x) => x !== id);
+        } else {
+            selectedIds.value = [...cur, id];
+        }
+    });
+
+    const selectAllFiltered$ = $(() => {
+        const visibleIds = filteredCrashes.value.map((c) => c.id);
+        const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.value.includes(id));
+        if (allSelected) {
+            selectedIds.value = [];
+        } else {
+            selectedIds.value = visibleIds;
+        }
+    });
+
+    const selectAllOpen$ = $(() => {
+        const openIds = filteredCrashes.value.filter((c) => c.status === "OPEN").map((c) => c.id);
+        if (openIds.length === 0) {
+            notify.error("No OPEN reports in current filter");
+            return;
+        }
+        selectedIds.value = openIds;
+    });
+
+    const bulkUpdateStatus$ = $(async (newStatus: CrashStatus) => {
+        const ids = selectedIds.value;
+        if (ids.length === 0) return;
+        const token = getTokenFromCookie();
+        if (!token) {
+            notify.error("Admin session missing. Please sign in again.");
+            return;
+        }
+
+        isBulkUpdating.value = true;
+        try {
+            let bulkOk = false;
+            const res = await fetch(`${API_BASE}/api/admin/crashes/bulk`, {
+                method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ ids, status: newStatus }),
+            });
+            if (res.ok) {
+                const data = (await res.json()) as { ok?: boolean };
+                bulkOk = Boolean(data.ok);
+            }
+            if (!bulkOk) {
+                await Promise.all(
+                    ids.map((id) =>
+                        fetch(`${API_BASE}/api/admin/crashes/${id}`, {
+                            method: "PATCH",
+                            headers: {
+                                "Content-Type": "application/json",
+                                Authorization: `Bearer ${token}`,
+                            },
+                            body: JSON.stringify({ status: newStatus }),
+                        }),
+                    ),
+                );
+            }
+            notify.success(`Updated ${ids.length} report(s) to ${newStatus}`);
+            selectedIds.value = [];
+            await fetchCrashes$(true);
+        } catch (err: any) {
+            notify.error(err?.message || "Could not update selected crash reports");
+        } finally {
+            isBulkUpdating.value = false;
+        }
     });
 
     const handleSaveUpdate$ = $(async () => {
@@ -820,10 +898,84 @@ export default component$(() => {
             <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3">
                 {/* Left List */}
                 <div class="lg:col-span-5 rounded-[7px] bg-white dark:bg-[#12131b] border border-[#c6c5d3] dark:border-[#1e2030] shadow-sm flex flex-col min-h-[260px] overflow-hidden">
-                    <div class="px-3 py-2 border-b border-[#e3e3ec] dark:border-[#1e2030] text-[11px] font-semibold text-[#767683] dark:text-[#94a3b8] flex items-center justify-between">
-                        <span>Reports ({filteredCrashes.value.length})</span>
-                        <span>Newest First</span>
+                    <div class="px-3 py-2 border-b border-[#e3e3ec] dark:border-[#1e2030] text-[11px] font-semibold text-[#767683] dark:text-[#94a3b8] flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <input
+                                type="checkbox"
+                                checked={
+                                    filteredCrashes.value.length > 0 &&
+                                    filteredCrashes.value.every((c) => selectedIds.value.includes(c.id))
+                                }
+                                onChange$={selectAllFiltered$}
+                                title="Select all filtered reports"
+                                class="rounded border-[#c6c5d3] dark:border-[#1e2030] accent-[#4352a5] cursor-pointer"
+                            />
+                            <span>Reports ({filteredCrashes.value.length})</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                onClick$={selectAllOpen$}
+                                class="px-2 py-0.5 rounded-[3px] text-[10px] font-semibold border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                                title="Select all OPEN reports in current view"
+                            >
+                                Select Open
+                            </button>
+                            {selectedIds.value.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick$={() => {
+                                        selectedIds.value = [];
+                                    }}
+                                    class="px-2 py-0.5 rounded-[3px] text-[10px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] text-[#767683] dark:text-[#94a3b8] hover:text-[#1b1b21] dark:hover:text-white cursor-pointer"
+                                >
+                                    Clear ({selectedIds.value.length})
+                                </button>
+                            )}
+                        </div>
                     </div>
+
+                    {selectedIds.value.length > 0 && (
+                        <div class="px-3 py-2 border-b border-[#e3e3ec] dark:border-[#1e2030] bg-[#4352a5]/5 dark:bg-[#4352a5]/10 flex flex-wrap items-center justify-between gap-1.5">
+                            <span class="text-[11px] font-bold text-[#1b1b21] dark:text-white">
+                                {selectedIds.value.length} selected
+                            </span>
+                            <div class="flex flex-wrap items-center gap-1">
+                                <button
+                                    type="button"
+                                    disabled={isBulkUpdating.value}
+                                    onClick$={() => bulkUpdateStatus$("RESOLVED")}
+                                    class="px-2 py-1 rounded-[3px] text-[10px] font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                                >
+                                    Resolve
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isBulkUpdating.value}
+                                    onClick$={() => bulkUpdateStatus$("INVESTIGATING")}
+                                    class="px-2 py-1 rounded-[3px] text-[10px] font-bold bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                                >
+                                    Investigating
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isBulkUpdating.value}
+                                    onClick$={() => bulkUpdateStatus$("OPEN")}
+                                    class="px-2 py-1 rounded-[3px] text-[10px] font-bold bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+                                >
+                                    Open
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isBulkUpdating.value}
+                                    onClick$={() => bulkUpdateStatus$("IGNORED")}
+                                    class="px-2 py-1 rounded-[3px] text-[10px] font-bold bg-slate-600 text-white hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
+                                >
+                                    Ignore
+                                </button>
+                            </div>
+                        </div>
+                    )}
 
                     <div class="flex-1 overflow-y-auto divide-y divide-[#e3e3ec] dark:divide-[#1e2030]">
                         {isLoading.value ? (
@@ -837,49 +989,60 @@ export default component$(() => {
                         ) : (
                             filteredCrashes.value.map((crash) => {
                                 const isSelected = selectedId.value === crash.id;
+                                const isChecked = selectedIds.value.includes(crash.id);
                                 return (
-                                    <button
+                                    <div
                                         key={crash.id}
-                                        type="button"
                                         onClick$={() => selectCrash$(crash)}
                                         class={[
-                                            "w-full text-left p-3 transition-colors cursor-pointer block",
+                                            "w-full text-left p-3 transition-colors cursor-pointer flex items-start gap-2.5",
                                             isSelected
                                                 ? "bg-[#4352a5]/10 dark:bg-white/5 border-l-2 border-l-[#4352a5]"
                                                 : "hover:bg-[#f8f9fc] dark:hover:bg-white/[0.02]",
                                         ].join(" ")}
                                     >
-                                        <div class="flex items-center justify-between gap-2 mb-1">
-                                            <span
-                                                class={[
-                                                    "px-1.5 py-0.5 rounded-[3px] text-[9px] font-bold uppercase tracking-wider border",
-                                                    getStatusBadgeClasses(crash.status),
-                                                ].join(" ")}
-                                            >
-                                                {crash.status}
-                                            </span>
-                                            <span class="text-[10px] text-[#767683] dark:text-[#94a3b8]">
-                                                {formatDateRelative(crash.createdAt)}
-                                            </span>
+                                        <input
+                                            type="checkbox"
+                                            checked={isChecked}
+                                            onClick$={(e) => {
+                                                e.stopPropagation();
+                                            }}
+                                            onChange$={() => toggleSelectId$(crash.id)}
+                                            class="mt-0.5 rounded border-[#c6c5d3] dark:border-[#1e2030] accent-[#4352a5] cursor-pointer shrink-0"
+                                        />
+                                        <div class="flex-1 min-w-0">
+                                            <div class="flex items-center justify-between gap-2 mb-1">
+                                                <span
+                                                    class={[
+                                                        "px-1.5 py-0.5 rounded-[3px] text-[9px] font-bold uppercase tracking-wider border",
+                                                        getStatusBadgeClasses(crash.status),
+                                                    ].join(" ")}
+                                                >
+                                                    {crash.status}
+                                                </span>
+                                                <span class="text-[10px] text-[#767683] dark:text-[#94a3b8]">
+                                                    {formatDateRelative(crash.createdAt)}
+                                                </span>
+                                            </div>
+                                            <div class="text-xs font-bold text-[#1b1b21] dark:text-white truncate">
+                                                {crash.errorType || "Crash"}
+                                            </div>
+                                            <div class="text-[11px] text-[#454651] dark:text-[#cbd5e1] line-clamp-2 mt-0.5">
+                                                {crash.errorMessage || "No message"}
+                                            </div>
+                                            <div class="flex flex-wrap items-center gap-2 mt-1.5 text-[10px] text-[#767683] dark:text-[#94a3b8]">
+                                                <span>{crash.deviceModel || crash.platform}</span>
+                                                <span>•</span>
+                                                <span>v{crash.appVersion || "?"}</span>
+                                                {crash.source === "manual_bug_report" && (
+                                                    <>
+                                                        <span>•</span>
+                                                        <span class="text-[#4352a5] dark:text-[#818cf8] font-semibold">Manual Bug</span>
+                                                    </>
+                                                )}
+                                            </div>
                                         </div>
-                                        <div class="text-xs font-bold text-[#1b1b21] dark:text-white truncate">
-                                            {crash.errorType || "Crash"}
-                                        </div>
-                                        <div class="text-[11px] text-[#454651] dark:text-[#cbd5e1] line-clamp-2 mt-0.5">
-                                            {crash.errorMessage || "No message"}
-                                        </div>
-                                        <div class="flex flex-wrap items-center gap-2 mt-1.5 text-[10px] text-[#767683] dark:text-[#94a3b8]">
-                                            <span>{crash.deviceModel || crash.platform}</span>
-                                            <span>•</span>
-                                            <span>v{crash.appVersion || "?"}</span>
-                                            {crash.source === "manual_bug_report" && (
-                                                <>
-                                                    <span>•</span>
-                                                    <span class="text-[#4352a5] dark:text-[#818cf8] font-semibold">Manual Bug</span>
-                                                </>
-                                            )}
-                                        </div>
-                                    </button>
+                                    </div>
                                 );
                             })
                         )}
