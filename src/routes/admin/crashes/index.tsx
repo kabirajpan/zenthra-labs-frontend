@@ -117,6 +117,16 @@ export default component$(() => {
 
     const statusFilter = useSignal<"ALL" | CrashStatus>("ALL");
     const versionFilter = useSignal("ALL");
+    const platformFilter = useSignal("ALL");
+    const sourceFilter = useSignal("ALL");
+    const errorTypeFilter = useSignal("ALL");
+    const deviceFilter = useSignal("ALL");
+    const screenFilter = useSignal("ALL");
+    const dateBatchFilter = useSignal<"ALL" | "1D" | "3D" | "7D" | "30D" | "CUSTOM">("ALL");
+    const fromDate = useSignal("");
+    const toDate = useSignal("");
+    const downloadFormat = useSignal<"json" | "csv" | "txt">("json");
+    const isDownloading = useSignal(false);
     const searchQuery = useSignal("");
     const selectedId = useSignal<string | null>(null);
 
@@ -140,7 +150,7 @@ export default component$(() => {
         }
 
         try {
-            const res = await fetch(`${API_BASE}/api/admin/crashes?limit=300`, {
+            const res = await fetch(`${API_BASE}/api/admin/crashes?limit=1000`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
             const data = (await res.json()) as {
@@ -187,14 +197,105 @@ export default component$(() => {
         for (const c of crashes.value) {
             if (c.appVersion) set.add(c.appVersion);
         }
-        return Array.from(set);
+        return Array.from(set).sort();
+    });
+
+    const platforms = useComputed$(() => {
+        const set = new Set<string>();
+        for (const c of crashes.value) {
+            if (c.platform) set.add(c.platform);
+        }
+        return Array.from(set).sort();
+    });
+
+    const sources = useComputed$(() => {
+        const set = new Set<string>();
+        for (const c of crashes.value) {
+            if (c.source) set.add(c.source);
+        }
+        return Array.from(set).sort();
+    });
+
+    const errorTypes = useComputed$(() => {
+        const set = new Set<string>();
+        for (const c of crashes.value) {
+            if (c.errorType) set.add(c.errorType);
+        }
+        return Array.from(set).sort();
+    });
+
+    const devices = useComputed$(() => {
+        const set = new Set<string>();
+        for (const c of crashes.value) {
+            if (c.deviceModel) set.add(c.deviceModel);
+        }
+        return Array.from(set).sort();
+    });
+
+    const screens = useComputed$(() => {
+        const set = new Set<string>();
+        for (const c of crashes.value) {
+            if (c.screen) set.add(c.screen);
+        }
+        return Array.from(set).sort();
+    });
+
+    const hasActiveFilters = useComputed$(() => {
+        return (
+            statusFilter.value !== "ALL" ||
+            versionFilter.value !== "ALL" ||
+            platformFilter.value !== "ALL" ||
+            sourceFilter.value !== "ALL" ||
+            errorTypeFilter.value !== "ALL" ||
+            deviceFilter.value !== "ALL" ||
+            screenFilter.value !== "ALL" ||
+            dateBatchFilter.value !== "ALL" ||
+            searchQuery.value.trim().length > 0
+        );
+    });
+
+    const clearFilters$ = $(() => {
+        statusFilter.value = "ALL";
+        versionFilter.value = "ALL";
+        platformFilter.value = "ALL";
+        sourceFilter.value = "ALL";
+        errorTypeFilter.value = "ALL";
+        deviceFilter.value = "ALL";
+        screenFilter.value = "ALL";
+        dateBatchFilter.value = "ALL";
+        fromDate.value = "";
+        toDate.value = "";
+        searchQuery.value = "";
     });
 
     const filteredCrashes = useComputed$(() => {
         const q = searchQuery.value.trim().toLowerCase();
+        const nowMs = Date.now();
+        const batchDaysMap: Record<string, number> = { "1D": 1, "3D": 3, "7D": 7, "30D": 30 };
+        const batchDays = batchDaysMap[dateBatchFilter.value] ?? null;
+        const fromMs = dateBatchFilter.value === "CUSTOM" && fromDate.value
+            ? new Date(`${fromDate.value}T00:00:00`).getTime()
+            : null;
+        const toMs = dateBatchFilter.value === "CUSTOM" && toDate.value
+            ? new Date(`${toDate.value}T23:59:59.999`).getTime()
+            : null;
+
         return crashes.value.filter((c) => {
             if (statusFilter.value !== "ALL" && c.status !== statusFilter.value) return false;
             if (versionFilter.value !== "ALL" && c.appVersion !== versionFilter.value) return false;
+            if (platformFilter.value !== "ALL" && c.platform !== platformFilter.value) return false;
+            if (sourceFilter.value !== "ALL" && c.source !== sourceFilter.value) return false;
+            if (errorTypeFilter.value !== "ALL" && c.errorType !== errorTypeFilter.value) return false;
+            if (deviceFilter.value !== "ALL" && c.deviceModel !== deviceFilter.value) return false;
+            if (screenFilter.value !== "ALL" && (c.screen || "") !== screenFilter.value) return false;
+
+            const createdMs = new Date(c.createdAt.endsWith("Z") ? c.createdAt : `${c.createdAt}Z`).getTime();
+            if (batchDays !== null && !Number.isNaN(createdMs)) {
+                if (nowMs - createdMs > batchDays * 86_400_000) return false;
+            }
+            if (fromMs !== null && !Number.isNaN(fromMs) && !Number.isNaN(createdMs) && createdMs < fromMs) return false;
+            if (toMs !== null && !Number.isNaN(toMs) && !Number.isNaN(createdMs) && createdMs > toMs) return false;
+
             if (q) {
                 const hay = [
                     c.errorType,
@@ -204,7 +305,10 @@ export default component$(() => {
                     c.userId || "",
                     c.screen || "",
                     c.appVersion,
+                    c.platform,
+                    c.source,
                     c.stackTrace,
+                    c.breadcrumbs || "",
                 ]
                     .join(" ")
                     .toLowerCase();
@@ -308,6 +412,130 @@ export default component$(() => {
         }
     });
 
+    const triggerDownload = (filename: string, content: string, mime: string) => {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    };
+
+    const formatReportsContent = (items: AppCrashReport[], fmt: "json" | "csv" | "txt") => {
+        if (fmt === "json") {
+            return {
+                content: JSON.stringify({ exportedAt: new Date().toISOString(), count: items.length, crashes: items }, null, 2),
+                mime: "application/json",
+                ext: "json",
+            };
+        }
+        if (fmt === "csv") {
+            const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+            const headers = [
+                "id", "createdAt", "status", "appName", "appVersion", "versionCode",
+                "platform", "osVersion", "deviceModel", "source", "screen",
+                "userId", "userEmail", "errorType", "errorMessage", "breadcrumbs", "stackTrace", "adminNotes",
+            ];
+            const lines = [headers.join(",")];
+            for (const c of items) {
+                lines.push([
+                    c.id, c.createdAt, c.status, c.appName, c.appVersion, c.versionCode,
+                    c.platform, c.osVersion, c.deviceModel, c.source, c.screen || "",
+                    c.userId || "", c.userEmail || "", c.errorType, c.errorMessage,
+                    c.breadcrumbs || "", c.stackTrace, c.adminNotes || "",
+                ].map(esc).join(","));
+            }
+            return { content: lines.join("\n"), mime: "text/csv;charset=utf-8", ext: "csv" };
+        }
+        const blocks = items.map((c, idx) => [
+            `=== [${idx + 1}/${items.length}] ${c.id} ===`,
+            `Time (IST): ${formatFullDateIST(c.createdAt)} | Status: ${c.status}`,
+            `App: ${c.appName} v${c.appVersion} (${c.versionCode}) | Platform: ${c.platform} ${c.osVersion}`,
+            `Device: ${c.deviceModel || "Unknown"} | Screen: ${c.screen || "-"} | Source: ${c.source}`,
+            `User: ${c.userEmail || c.userId || "Guest"}`,
+            `Error: ${c.errorType}: ${c.errorMessage}`,
+            c.breadcrumbs ? `Breadcrumbs:\n${c.breadcrumbs}` : "",
+            `Stack Trace:\n${c.stackTrace}`,
+            c.adminNotes ? `Admin Notes: ${c.adminNotes}` : "",
+        ].filter(Boolean).join("\n"));
+        return { content: blocks.join("\n\n----------------------------------------\n\n"), mime: "text/plain;charset=utf-8", ext: "txt" };
+    };
+
+    const downloadSingleCrash$ = $((crash: AppCrashReport) => {
+        const fmt = downloadFormat.value;
+        const { content, mime, ext } = formatReportsContent([crash], fmt);
+        triggerDownload(`crash-${crash.id}.${ext}`, content, mime);
+        notify.success(`Downloaded ${crash.id}.${ext}`);
+    });
+
+    const downloadBatch$ = $(async (overrideDays?: number) => {
+        const token = getTokenFromCookie();
+        if (!token) {
+            notify.error("Admin session missing. Please sign in again.");
+            return;
+        }
+        isDownloading.value = true;
+        try {
+            const qp = new URLSearchParams();
+            qp.set("limit", "5000");
+            if (statusFilter.value !== "ALL") qp.set("status", statusFilter.value);
+            if (versionFilter.value !== "ALL") qp.set("appVersion", versionFilter.value);
+            if (platformFilter.value !== "ALL") qp.set("platform", platformFilter.value);
+            if (sourceFilter.value !== "ALL") qp.set("source", sourceFilter.value);
+            if (errorTypeFilter.value !== "ALL") qp.set("errorType", errorTypeFilter.value);
+            if (deviceFilter.value !== "ALL") qp.set("deviceModel", deviceFilter.value);
+            if (screenFilter.value !== "ALL") qp.set("screen", screenFilter.value);
+            if (searchQuery.value.trim()) qp.set("search", searchQuery.value.trim());
+
+            let label = "filtered";
+            if (overrideDays) {
+                qp.set("days", String(overrideDays));
+                label = `${overrideDays}d-batch`;
+            } else if (dateBatchFilter.value === "1D") {
+                qp.set("days", "1");
+                label = "1d-batch";
+            } else if (dateBatchFilter.value === "3D") {
+                qp.set("days", "3");
+                label = "3d-batch";
+            } else if (dateBatchFilter.value === "7D") {
+                qp.set("days", "7");
+                label = "7d-batch";
+            } else if (dateBatchFilter.value === "30D") {
+                qp.set("days", "30");
+                label = "30d-batch";
+            } else if (dateBatchFilter.value === "CUSTOM") {
+                if (fromDate.value) qp.set("from", fromDate.value);
+                if (toDate.value) qp.set("to", toDate.value);
+                label = `${fromDate.value || "start"}_to_${toDate.value || "now"}`;
+            }
+
+            const res = await fetch(`${API_BASE}/api/admin/crashes?${qp.toString()}`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            const data = (await res.json()) as { ok?: boolean; crashes?: AppCrashReport[]; error?: string };
+            if (!res.ok || !data.ok) {
+                throw new Error(data.error || "Failed to export crash reports");
+            }
+            const items = data.crashes || [];
+            if (items.length === 0) {
+                notify.error("No crash reports match this batch/filter");
+                return;
+            }
+            const fmt = downloadFormat.value;
+            const { content, mime, ext } = formatReportsContent(items, fmt);
+            const stamp = new Date().toISOString().slice(0, 10);
+            triggerDownload(`crash-reports-${label}-${stamp}.${ext}`, content, mime);
+            notify.success(`Downloaded ${items.length} report(s) (${label}.${ext})`);
+        } catch (err: any) {
+            notify.error(err?.message || "Could not download crash report batch");
+        } finally {
+            isDownloading.value = false;
+        }
+    });
+
     return (
         <div class="h-full flex flex-col gap-3">
             {/* Header & Stats */}
@@ -321,14 +549,55 @@ export default component$(() => {
                             Uncaught crashes and manual bug reports sent directly from After Motion devices
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        onClick$={() => fetchCrashes$(true)}
-                        disabled={isRefreshing.value}
-                        class="px-3 py-1.5 rounded-[4px] text-xs font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white hover:border-[#4352a5] disabled:opacity-50 cursor-pointer"
-                    >
-                        {isRefreshing.value ? "Refreshing..." : "Refresh"}
-                    </button>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <select
+                            value={downloadFormat.value}
+                            onChange$={(e) => {
+                                downloadFormat.value = (e.target as HTMLSelectElement).value as "json" | "csv" | "txt";
+                            }}
+                            class="px-2 py-1.5 rounded-[4px] text-xs font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white"
+                            title="Export format"
+                        >
+                            <option value="json">JSON</option>
+                            <option value="csv">CSV</option>
+                            <option value="txt">TXT</option>
+                        </select>
+                        <button
+                            type="button"
+                            onClick$={() => downloadBatch$(1)}
+                            disabled={isDownloading.value}
+                            class="px-2.5 py-1.5 rounded-[4px] text-xs font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white hover:border-[#4352a5] disabled:opacity-50 cursor-pointer"
+                            title="Download last 1 day batch"
+                        >
+                            Download 1D
+                        </button>
+                        <button
+                            type="button"
+                            onClick$={() => downloadBatch$(3)}
+                            disabled={isDownloading.value}
+                            class="px-2.5 py-1.5 rounded-[4px] text-xs font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white hover:border-[#4352a5] disabled:opacity-50 cursor-pointer"
+                            title="Download last 3 days batch"
+                        >
+                            Download 3D
+                        </button>
+                        <button
+                            type="button"
+                            onClick$={() => downloadBatch$()}
+                            disabled={isDownloading.value}
+                            class="px-3 py-1.5 rounded-[4px] text-xs font-semibold bg-[#4352a5] text-white hover:bg-[#384691] disabled:opacity-50 cursor-pointer"
+                            title="Download all reports matching current filters"
+                        >
+                            {isDownloading.value ? "Downloading..." : "Download Filtered"}
+                        </button>
+                        <button
+                            type="button"
+                            onClick$={() => fetchCrashes$(true)}
+                            disabled={isRefreshing.value}
+                            class="px-3 py-1.5 rounded-[4px] text-xs font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white hover:border-[#4352a5] disabled:opacity-50 cursor-pointer"
+                        >
+                            {isRefreshing.value ? "Refreshing..." : "Refresh"}
+                        </button>
+                    </div>
                 </div>
 
                 {/* Summary Stat Pills */}
@@ -352,51 +621,191 @@ export default component$(() => {
                 </div>
 
                 {/* Filters */}
-                <div class="flex flex-wrap items-center gap-2">
-                    <div class="flex flex-wrap items-center gap-1">
-                        {(["ALL", "OPEN", "INVESTIGATING", "RESOLVED", "IGNORED"] as const).map((st) => (
-                            <button
-                                key={st}
-                                type="button"
-                                onClick$={() => {
-                                    statusFilter.value = st;
-                                }}
-                                class={[
-                                    "px-2.5 py-1 rounded-[4px] text-[11px] font-semibold border transition-colors cursor-pointer",
-                                    statusFilter.value === st
-                                        ? "bg-[#1b1b21] text-white border-[#1b1b21] dark:bg-white dark:text-[#1b1b21] dark:border-white"
-                                        : "bg-white dark:bg-[#1a1b26] text-[#767683] dark:text-[#94a3b8] border-[#c6c5d3] dark:border-[#1e2030] hover:text-[#1b1b21] dark:hover:text-white",
-                                ].join(" ")}
-                            >
-                                {st}
-                            </button>
-                        ))}
+                <div class="flex flex-col gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-1">
+                            {(["ALL", "OPEN", "INVESTIGATING", "RESOLVED", "IGNORED"] as const).map((st) => (
+                                <button
+                                    key={st}
+                                    type="button"
+                                    onClick$={() => {
+                                        statusFilter.value = st;
+                                    }}
+                                    class={[
+                                        "px-2.5 py-1 rounded-[4px] text-[11px] font-semibold border transition-colors cursor-pointer",
+                                        statusFilter.value === st
+                                            ? "bg-[#1b1b21] text-white border-[#1b1b21] dark:bg-white dark:text-[#1b1b21] dark:border-white"
+                                            : "bg-white dark:bg-[#1a1b26] text-[#767683] dark:text-[#94a3b8] border-[#c6c5d3] dark:border-[#1e2030] hover:text-[#1b1b21] dark:hover:text-white",
+                                    ].join(" ")}
+                                >
+                                    {st}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1">
+                            {(
+                                [
+                                    { id: "ALL", label: "All Time" },
+                                    { id: "1D", label: "1 Day" },
+                                    { id: "3D", label: "3 Days" },
+                                    { id: "7D", label: "7 Days" },
+                                    { id: "30D", label: "30 Days" },
+                                    { id: "CUSTOM", label: "Custom" },
+                                ] as const
+                            ).map((b) => (
+                                <button
+                                    key={b.id}
+                                    type="button"
+                                    onClick$={() => {
+                                        dateBatchFilter.value = b.id;
+                                    }}
+                                    class={[
+                                        "px-2 py-1 rounded-[4px] text-[11px] font-semibold border transition-colors cursor-pointer",
+                                        dateBatchFilter.value === b.id
+                                            ? "bg-[#4352a5] text-white border-[#4352a5]"
+                                            : "bg-white dark:bg-[#1a1b26] text-[#767683] dark:text-[#94a3b8] border-[#c6c5d3] dark:border-[#1e2030] hover:text-[#1b1b21] dark:hover:text-white",
+                                    ].join(" ")}
+                                >
+                                    {b.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {dateBatchFilter.value === "CUSTOM" && (
+                            <div class="flex items-center gap-1.5">
+                                <input
+                                    type="date"
+                                    value={fromDate.value}
+                                    onInput$={(e) => {
+                                        fromDate.value = (e.target as HTMLInputElement).value;
+                                    }}
+                                    class="px-2 py-1 rounded-[4px] text-[11px] border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#0d0e14] text-[#1b1b21] dark:text-white"
+                                />
+                                <span class="text-[11px] text-[#767683]">to</span>
+                                <input
+                                    type="date"
+                                    value={toDate.value}
+                                    onInput$={(e) => {
+                                        toDate.value = (e.target as HTMLInputElement).value;
+                                    }}
+                                    class="px-2 py-1 rounded-[4px] text-[11px] border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#0d0e14] text-[#1b1b21] dark:text-white"
+                                />
+                            </div>
+                        )}
                     </div>
 
-                    <select
-                        value={versionFilter.value}
-                        onChange$={(e) => {
-                            versionFilter.value = (e.target as HTMLSelectElement).value;
-                        }}
-                        class="px-2.5 py-1 rounded-[4px] text-[11px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white"
-                    >
-                        <option value="ALL">All Versions</option>
-                        {versions.value.map((v) => (
-                            <option key={v} value={v}>
-                                {`v${v}`}
-                            </option>
-                        ))}
-                    </select>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select
+                            value={versionFilter.value}
+                            onChange$={(e) => {
+                                versionFilter.value = (e.target as HTMLSelectElement).value;
+                            }}
+                            class="px-2.5 py-1 rounded-[4px] text-[11px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white"
+                        >
+                            <option value="ALL">All Versions</option>
+                            {versions.value.map((v) => (
+                                <option key={v} value={v}>
+                                    {`v${v}`}
+                                </option>
+                            ))}
+                        </select>
 
-                    <input
-                        type="text"
-                        value={searchQuery.value}
-                        onInput$={(e) => {
-                            searchQuery.value = (e.target as HTMLInputElement).value;
-                        }}
-                        placeholder="Search exception, device, email, stack..."
-                        class="flex-1 min-w-[200px] px-3 py-1.5 rounded-[4px] text-xs border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#0d0e14] text-[#1b1b21] dark:text-white placeholder:text-[#767683]"
-                    />
+                        <select
+                            value={platformFilter.value}
+                            onChange$={(e) => {
+                                platformFilter.value = (e.target as HTMLSelectElement).value;
+                            }}
+                            class="px-2.5 py-1 rounded-[4px] text-[11px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white"
+                        >
+                            <option value="ALL">All Platforms</option>
+                            {platforms.value.map((p) => (
+                                <option key={p} value={p}>
+                                    {p}
+                                </option>
+                            ))}
+                        </select>
+
+                        <select
+                            value={sourceFilter.value}
+                            onChange$={(e) => {
+                                sourceFilter.value = (e.target as HTMLSelectElement).value;
+                            }}
+                            class="px-2.5 py-1 rounded-[4px] text-[11px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white"
+                        >
+                            <option value="ALL">All Sources</option>
+                            {sources.value.map((s) => (
+                                <option key={s} value={s}>
+                                    {s}
+                                </option>
+                            ))}
+                        </select>
+
+                        <select
+                            value={errorTypeFilter.value}
+                            onChange$={(e) => {
+                                errorTypeFilter.value = (e.target as HTMLSelectElement).value;
+                            }}
+                            class="px-2.5 py-1 rounded-[4px] text-[11px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white max-w-[180px]"
+                        >
+                            <option value="ALL">All Error Types</option>
+                            {errorTypes.value.map((et) => (
+                                <option key={et} value={et}>
+                                    {et}
+                                </option>
+                            ))}
+                        </select>
+
+                        <select
+                            value={deviceFilter.value}
+                            onChange$={(e) => {
+                                deviceFilter.value = (e.target as HTMLSelectElement).value;
+                            }}
+                            class="px-2.5 py-1 rounded-[4px] text-[11px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white max-w-[160px]"
+                        >
+                            <option value="ALL">All Devices</option>
+                            {devices.value.map((d) => (
+                                <option key={d} value={d}>
+                                    {d}
+                                </option>
+                            ))}
+                        </select>
+
+                        <select
+                            value={screenFilter.value}
+                            onChange$={(e) => {
+                                screenFilter.value = (e.target as HTMLSelectElement).value;
+                            }}
+                            class="px-2.5 py-1 rounded-[4px] text-[11px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white max-w-[160px]"
+                        >
+                            <option value="ALL">All Screens</option>
+                            {screens.value.map((sc) => (
+                                <option key={sc} value={sc}>
+                                    {sc}
+                                </option>
+                            ))}
+                        </select>
+
+                        <input
+                            type="text"
+                            value={searchQuery.value}
+                            onInput$={(e) => {
+                                searchQuery.value = (e.target as HTMLInputElement).value;
+                            }}
+                            placeholder="Search exception, device, email, stack, breadcrumbs..."
+                            class="flex-1 min-w-[200px] px-3 py-1.5 rounded-[4px] text-xs border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#0d0e14] text-[#1b1b21] dark:text-white placeholder:text-[#767683]"
+                        />
+
+                        {hasActiveFilters.value && (
+                            <button
+                                type="button"
+                                onClick$={clearFilters$}
+                                class="px-2.5 py-1.5 rounded-[4px] text-[11px] font-semibold border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                            >
+                                Clear Filters
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -509,13 +918,22 @@ export default component$(() => {
                                     </p>
                                 </div>
 
-                                <button
-                                    type="button"
-                                    onClick$={() => selectedCrash.value && copyStackTrace$(selectedCrash.value)}
-                                    class="px-2.5 py-1.5 rounded-[4px] text-[11px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white hover:border-[#4352a5] cursor-pointer shrink-0"
-                                >
-                                    Copy Trace
-                                </button>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick$={() => selectedCrash.value && downloadSingleCrash$(selectedCrash.value)}
+                                        class="px-2.5 py-1.5 rounded-[4px] text-[11px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white hover:border-[#4352a5] cursor-pointer"
+                                    >
+                                        Download
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick$={() => selectedCrash.value && copyStackTrace$(selectedCrash.value)}
+                                        class="px-2.5 py-1.5 rounded-[4px] text-[11px] font-semibold border border-[#c6c5d3] dark:border-[#1e2030] bg-white dark:bg-[#1a1b26] text-[#1b1b21] dark:text-white hover:border-[#4352a5] cursor-pointer"
+                                    >
+                                        Copy Trace
+                                    </button>
+                                </div>
                             </div>
 
                             {/* Device & User Metadata */}
