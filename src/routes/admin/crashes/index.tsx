@@ -423,35 +423,78 @@ export default component$(() => {
 
         isBulkUpdating.value = true;
         try {
-            let bulkOk = false;
-            const res = await fetch(`${API_BASE}/api/admin/crashes/bulk`, {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({ ids, status: newStatus }),
-            });
-            if (res.ok) {
-                const data = (await res.json()) as { ok?: boolean };
-                bulkOk = Boolean(data.ok);
+            const succeededSet = new Set<string>();
+            let bulkEndpointAvailable = true;
+
+            for (let i = 0; i < ids.length; i += 250) {
+                const chunk = ids.slice(i, i + 250);
+                const res = await fetch(`${API_BASE}/api/admin/crashes/bulk`, {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({ ids: chunk, status: newStatus }),
+                });
+                if (res.ok) {
+                    const data = (await res.json()) as { ok?: boolean };
+                    if (data.ok) {
+                        for (const id of chunk) succeededSet.add(id);
+                        continue;
+                    }
+                }
+                if (res.status === 404 || res.status === 405) {
+                    bulkEndpointAvailable = false;
+                    break;
+                }
             }
-            if (!bulkOk) {
-                await Promise.all(
-                    ids.map((id) =>
-                        fetch(`${API_BASE}/api/admin/crashes/${id}`, {
-                            method: "PATCH",
-                            headers: {
-                                "Content-Type": "application/json",
-                                Authorization: `Bearer ${token}`,
-                            },
-                            body: JSON.stringify({ status: newStatus }),
+
+            if (!bulkEndpointAvailable) {
+                const remaining = ids.filter((id) => !succeededSet.has(id));
+                for (let i = 0; i < remaining.length; i += 6) {
+                    const batch = remaining.slice(i, i + 6);
+                    await Promise.all(
+                        batch.map(async (id) => {
+                            try {
+                                const r = await fetch(`${API_BASE}/api/admin/crashes/${id}`, {
+                                    method: "PATCH",
+                                    headers: {
+                                        "Content-Type": "application/json",
+                                        Authorization: `Bearer ${token}`,
+                                    },
+                                    body: JSON.stringify({ status: newStatus }),
+                                });
+                                if (r.ok) {
+                                    succeededSet.add(id);
+                                }
+                            } catch {
+                                // Tracked via succeededSet omission
+                            }
                         }),
-                    ),
-                );
+                    );
+                }
             }
-            notify.success(`Updated ${ids.length} report(s) to ${newStatus}`);
-            selectedIds.value = [];
+
+            if (succeededSet.size > 0) {
+                crashes.value = crashes.value.map((c) =>
+                    succeededSet.has(c.id) ? { ...c, status: newStatus } : c,
+                );
+                if (selectedId.value && succeededSet.has(selectedId.value)) {
+                    editStatus.value = newStatus;
+                }
+            }
+
+            const failedCount = ids.length - succeededSet.size;
+            selectedIds.value = ids.filter((id) => !succeededSet.has(id));
+
+            if (failedCount === 0) {
+                notify.success(`Updated ${succeededSet.size} report(s) to ${newStatus}`);
+            } else if (succeededSet.size > 0) {
+                notify.error(`Updated ${succeededSet.size}, failed ${failedCount} report(s)`);
+            } else {
+                notify.error("Could not update selected crash reports");
+            }
+
             await fetchCrashes$(true);
         } catch (err: any) {
             notify.error(err?.message || "Could not update selected crash reports");
