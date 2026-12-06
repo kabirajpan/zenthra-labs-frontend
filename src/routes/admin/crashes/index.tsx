@@ -102,6 +102,58 @@ const getTokenFromCookie = () => {
     return "";
 };
 
+const triggerDownload = (filename: string, content: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+};
+
+const formatReportsContent = (items: AppCrashReport[], fmt: "json" | "csv" | "txt") => {
+    if (fmt === "json") {
+        return {
+            content: JSON.stringify({ exportedAt: new Date().toISOString(), count: items.length, crashes: items }, null, 2),
+            mime: "application/json",
+            ext: "json",
+        };
+    }
+    if (fmt === "csv") {
+        const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const headers = [
+            "id", "createdAt", "status", "appName", "appVersion", "versionCode",
+            "platform", "osVersion", "deviceModel", "source", "screen",
+            "userId", "userEmail", "errorType", "errorMessage", "breadcrumbs", "stackTrace", "adminNotes",
+        ];
+        const lines = [headers.join(",")];
+        for (const c of items) {
+            lines.push([
+                c.id, c.createdAt, c.status, c.appName, c.appVersion, c.versionCode,
+                c.platform, c.osVersion, c.deviceModel, c.source, c.screen || "",
+                c.userId || "", c.userEmail || "", c.errorType, c.errorMessage,
+                c.breadcrumbs || "", c.stackTrace, c.adminNotes || "",
+            ].map(esc).join(","));
+        }
+        return { content: lines.join("\n"), mime: "text/csv;charset=utf-8", ext: "csv" };
+    }
+    const blocks = items.map((c, idx) => [
+        `=== [${idx + 1}/${items.length}] ${c.id} ===`,
+        `Time (IST): ${formatFullDateIST(c.createdAt)} | Status: ${c.status}`,
+        `App: ${c.appName} v${c.appVersion} (${c.versionCode}) | Platform: ${c.platform} ${c.osVersion}`,
+        `Device: ${c.deviceModel || "Unknown"} | Screen: ${c.screen || "-"} | Source: ${c.source}`,
+        `User: ${c.userEmail || c.userId || "Guest"}`,
+        `Error: ${c.errorType}: ${c.errorMessage}`,
+        c.breadcrumbs ? `Breadcrumbs:\n${c.breadcrumbs}` : "",
+        `Stack Trace:\n${c.stackTrace}`,
+        c.adminNotes ? `Admin Notes: ${c.adminNotes}` : "",
+    ].filter(Boolean).join("\n"));
+    return { content: blocks.join("\n\n----------------------------------------\n\n"), mime: "text/plain;charset=utf-8", ext: "txt" };
+};
+
 export default component$(() => {
     const crashes = useSignal<AppCrashReport[]>([]);
     const counts = useSignal<CrashCounts>({
@@ -411,58 +463,6 @@ export default component$(() => {
             notify.error("Clipboard copy unavailable");
         }
     });
-
-    const triggerDownload = (filename: string, content: string, mime: string) => {
-        const blob = new Blob([content], { type: mime });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    };
-
-    const formatReportsContent = (items: AppCrashReport[], fmt: "json" | "csv" | "txt") => {
-        if (fmt === "json") {
-            return {
-                content: JSON.stringify({ exportedAt: new Date().toISOString(), count: items.length, crashes: items }, null, 2),
-                mime: "application/json",
-                ext: "json",
-            };
-        }
-        if (fmt === "csv") {
-            const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-            const headers = [
-                "id", "createdAt", "status", "appName", "appVersion", "versionCode",
-                "platform", "osVersion", "deviceModel", "source", "screen",
-                "userId", "userEmail", "errorType", "errorMessage", "breadcrumbs", "stackTrace", "adminNotes",
-            ];
-            const lines = [headers.join(",")];
-            for (const c of items) {
-                lines.push([
-                    c.id, c.createdAt, c.status, c.appName, c.appVersion, c.versionCode,
-                    c.platform, c.osVersion, c.deviceModel, c.source, c.screen || "",
-                    c.userId || "", c.userEmail || "", c.errorType, c.errorMessage,
-                    c.breadcrumbs || "", c.stackTrace, c.adminNotes || "",
-                ].map(esc).join(","));
-            }
-            return { content: lines.join("\n"), mime: "text/csv;charset=utf-8", ext: "csv" };
-        }
-        const blocks = items.map((c, idx) => [
-            `=== [${idx + 1}/${items.length}] ${c.id} ===`,
-            `Time (IST): ${formatFullDateIST(c.createdAt)} | Status: ${c.status}`,
-            `App: ${c.appName} v${c.appVersion} (${c.versionCode}) | Platform: ${c.platform} ${c.osVersion}`,
-            `Device: ${c.deviceModel || "Unknown"} | Screen: ${c.screen || "-"} | Source: ${c.source}`,
-            `User: ${c.userEmail || c.userId || "Guest"}`,
-            `Error: ${c.errorType}: ${c.errorMessage}`,
-            c.breadcrumbs ? `Breadcrumbs:\n${c.breadcrumbs}` : "",
-            `Stack Trace:\n${c.stackTrace}`,
-            c.adminNotes ? `Admin Notes: ${c.adminNotes}` : "",
-        ].filter(Boolean).join("\n"));
-        return { content: blocks.join("\n\n----------------------------------------\n\n"), mime: "text/plain;charset=utf-8", ext: "txt" };
-    };
 
     const downloadSingleCrash$ = $((crash: AppCrashReport) => {
         const fmt = downloadFormat.value;
