@@ -9,7 +9,11 @@
     { "source": "/products/morph-x", "destination": "/products/after-motion", "permanent": true },
     { "source": "/products/morph-x/", "destination": "/products/after-motion", "permanent": true },
     { "source": "/products/aftermotion", "destination": "/products/after-motion", "permanent": true },
-    { "source": "/products/aftermotion/", "destination": "/products/after-motion", "permanent": true }
+    { "source": "/products/aftermotion/", "destination": "/products/after-motion", "permanent": true },
+    { "source": "/after-motion", "destination": "/products/after-motion", "permanent": false },
+    { "source": "/after-motion/", "destination": "/products/after-motion", "permanent": false },
+    { "source": "/products/after-motion/download", "destination": "/products/after-motion", "permanent": false },
+    { "source": "/products/after-motion/download/", "destination": "/products/after-motion", "permanent": false }
   ],
   "rewrites": [
     { "source": "/privacy", "destination": "/legal/privacy/" },
