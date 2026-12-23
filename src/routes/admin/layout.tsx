@@ -1,4 +1,4 @@
-import { API_BASE, ApiError, apiFetchJson, clearAuthSession } from "~/lib/api";
+import { ApiError, apiFetchJson, clearAuthSession } from "~/lib/api";
 import { component$, Slot, useSignal, useVisibleTask$, $, useStore, useContextProvider } from "@builder.io/qwik";
 import { useLocation, useNavigate, Link } from "@builder.io/qwik-city";
 import { AdminContext, AdminStoreState, getCachedAdminStore } from "~/stores/adminStore";
