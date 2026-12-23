@@ -1,4 +1,4 @@
-import { API_BASE } from "~/lib/api";
+import { ApiError, apiFetchJson, clearAuthSession, getCookie } from "~/lib/api";
 import { component$, Slot, useSignal, useVisibleTask$, $ } from "@builder.io/qwik";
 import { useNavigate, useLocation, Link } from "@builder.io/qwik-city";
 
@@ -44,13 +44,6 @@ export default component$(() => {
 
     // Authenticate user
     useVisibleTask$(async () => {
-        const getCookie = (name: string) => {
-            const value = `; ${document.cookie}`;
-            const parts = value.split(`; ${name}=`);
-            if (parts.length === 2) return parts.pop()?.split(";").shift();
-            return null;
-        };
-
         const token = getCookie("zenthra_auth_token");
         if (!token) {
             nav("/auth/signin");
@@ -68,30 +61,27 @@ export default component$(() => {
         }
 
         try {
-            const res = await fetch(`${API_BASE}/api/auth/me`, {
+            const data = await apiFetchJson("/api/auth/me", {
                 headers: {
                     "Authorization": `Bearer ${token}`,
                 },
             });
 
-            if (!res.ok) {
-                throw new Error("Unauthorized");
-            }
-
-            const data = await res.json();
             user.value = data.user;
             localStorage.setItem("zenthra_user", JSON.stringify(data.user));
             isAuthenticating.value = false;
-        } catch {
-            document.cookie = "zenthra_auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-            localStorage.removeItem("zenthra_user");
-            nav("/auth/signin");
+        } catch (err) {
+            if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
+                clearAuthSession();
+                nav("/auth/signin");
+            } else {
+                isAuthenticating.value = false;
+            }
         }
     });
 
     const handleSignOut = $(() => {
-        document.cookie = "zenthra_auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-        localStorage.removeItem("zenthra_user");
+        clearAuthSession();
         window.location.href = "/";
     });
 

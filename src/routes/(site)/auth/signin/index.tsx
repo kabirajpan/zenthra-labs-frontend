@@ -1,14 +1,14 @@
-import { API_BASE } from "~/lib/api";
-import { component$, useSignal, $ } from "@builder.io/qwik";
+import {
+    GOOGLE_CLIENT_ID,
+    apiFetchJson,
+    buildAuthHref,
+    ensureGoogleGsi,
+    finishAuthSession,
+    warmUpBackend,
+} from "~/lib/api";
+import { component$, useSignal, useVisibleTask$, $ } from "@builder.io/qwik";
 import { DocumentHead, useNavigate } from "@builder.io/qwik-city";
 import { notify } from "~/lib/notify";
-
-const getSafeRedirect = () => {
-    if (typeof window === "undefined") return null;
-    const raw = new URLSearchParams(window.location.search).get("redirect");
-    if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw;
-    return null;
-};
 
 export default component$(() => {
     const authType = useSignal<"email" | "phone">("email");
@@ -16,7 +16,14 @@ export default component$(() => {
     const phoneNumber = useSignal("");
     const password = useSignal("");
     const isLoading = useSignal(false);
+    const signupHref = useSignal("/auth/signup");
     const nav = useNavigate();
+
+    useVisibleTask$(() => {
+        signupHref.value = buildAuthHref("/auth/signup");
+        warmUpBackend();
+        ensureGoogleGsi().catch(() => {});
+    });
 
     const handleLogin = $(async () => {
         const cleanEmail = email.value.trim().toLowerCase();
@@ -49,7 +56,7 @@ export default component$(() => {
         isLoading.value = true;
 
         try {
-            const res = await fetch(`${API_BASE}/api/auth/login`, {
+            const data = await apiFetchJson("/api/auth/login", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -57,31 +64,8 @@ export default component$(() => {
                 body: JSON.stringify(payload),
             });
 
-            const data = await res.json();
-            if (!res.ok) {
-                throw new Error(data.error || "Login failed");
-            }
-
             notify.success("Sign-in successful! Redirecting...");
-            document.cookie = `zenthra_auth_token=${data.token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
-            if (typeof window !== "undefined" && data.user) {
-                if (data.user.role === "ADMIN") {
-                    localStorage.setItem("zenthra_admin_user", JSON.stringify(data.user));
-                } else {
-                    localStorage.setItem("zenthra_user", JSON.stringify(data.user));
-                }
-            }
-            
-            setTimeout(() => {
-                const redirectTarget = getSafeRedirect();
-                if (redirectTarget) {
-                    nav(redirectTarget);
-                } else if (data.user.role === "ADMIN") {
-                    nav("/admin/dashboard");
-                } else {
-                    nav("/dashboard");
-                }
-            }, 500);
+            finishAuthSession(data, nav);
         } catch (err: any) {
             notify.error(err.message || "Something went wrong. Please try again.");
         } finally {
@@ -89,18 +73,21 @@ export default component$(() => {
         }
     });
 
-    const GOOGLE_CLIENT_ID = import.meta.env.PUBLIC_GOOGLE_CLIENT_ID || "512164843791-q6ivi4qlcsspupcfrouudrgau78siovd.apps.googleusercontent.com";
-
     const handleGoogleLogin = $(async () => {
         isLoading.value = true;
 
         try {
-            if (typeof window !== "undefined" && (window as any).google?.accounts?.oauth2) {
-                const client = (window as any).google.accounts.oauth2.initTokenClient({
+            const google = await ensureGoogleGsi();
+            if (google?.accounts?.oauth2) {
+                const client = google.accounts.oauth2.initTokenClient({
                     client_id: GOOGLE_CLIENT_ID,
                     scope: "email profile openid",
+                    error_callback: () => {
+                        notify.error("Google sign-in popup was closed or blocked.");
+                        isLoading.value = false;
+                    },
                     callback: async (tokenResponse: any) => {
-                        if (tokenResponse.error) {
+                        if (tokenResponse.error || !tokenResponse.access_token) {
                             notify.error("Google sign-in was canceled or closed.");
                             isLoading.value = false;
                             return;
@@ -109,9 +96,12 @@ export default component$(() => {
                             const userRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
                                 headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
                             });
+                            if (!userRes.ok) {
+                                throw new Error("Failed to fetch Google account profile.");
+                            }
                             const userInfo = await userRes.json();
 
-                            const res = await fetch(`${API_BASE}/api/auth/google`, {
+                            const data = await apiFetchJson("/api/auth/google", {
                                 method: "POST",
                                 headers: {
                                     "Content-Type": "application/json",
@@ -124,31 +114,8 @@ export default component$(() => {
                                 }),
                             });
 
-                            const data = await res.json();
-                            if (!res.ok) {
-                                throw new Error(data.error || "Google authentication failed");
-                            }
-
                             notify.success("Google authentication successful! Redirecting...");
-                            document.cookie = `zenthra_auth_token=${data.token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
-                            if (typeof window !== "undefined" && data.user) {
-                                if (data.user.role === "ADMIN") {
-                                    localStorage.setItem("zenthra_admin_user", JSON.stringify(data.user));
-                                } else {
-                                    localStorage.setItem("zenthra_user", JSON.stringify(data.user));
-                                }
-                            }
-                            
-                            setTimeout(() => {
-                                const redirectTarget = getSafeRedirect();
-                                if (redirectTarget) {
-                                    nav(redirectTarget);
-                                } else if (data.user?.role === "ADMIN") {
-                                    nav("/admin/dashboard");
-                                } else {
-                                    nav("/dashboard");
-                                }
-                            }, 500);
+                            finishAuthSession(data, nav);
                         } catch (err: any) {
                             notify.error(err.message || "Google sign-in error. Please try again.");
                         } finally {
@@ -157,13 +124,13 @@ export default component$(() => {
                     }
                 });
                 client.requestAccessToken();
-            } else if (typeof window !== "undefined" && (window as any).google?.accounts?.id) {
-                (window as any).google.accounts.id.initialize({
+            } else if (google?.accounts?.id) {
+                google.accounts.id.initialize({
                     client_id: GOOGLE_CLIENT_ID,
                     callback: async (response: any) => {
                         try {
-                            const payload = JSON.parse(atob(response.credential.split('.')[1]));
-                            const res = await fetch(`${API_BASE}/api/auth/google`, {
+                            const payload = JSON.parse(atob(response.credential.split(".")[1]));
+                            const data = await apiFetchJson("/api/auth/google", {
                                 method: "POST",
                                 headers: {
                                     "Content-Type": "application/json",
@@ -176,31 +143,8 @@ export default component$(() => {
                                 }),
                             });
 
-                            const data = await res.json();
-                            if (!res.ok) {
-                                throw new Error(data.error || "Google authentication failed");
-                            }
-
                             notify.success("Google authentication successful! Redirecting...");
-                            document.cookie = `zenthra_auth_token=${data.token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
-                            if (typeof window !== "undefined" && data.user) {
-                                if (data.user.role === "ADMIN") {
-                                    localStorage.setItem("zenthra_admin_user", JSON.stringify(data.user));
-                                } else {
-                                    localStorage.setItem("zenthra_user", JSON.stringify(data.user));
-                                }
-                            }
-                            
-                            setTimeout(() => {
-                                const redirectTarget = getSafeRedirect();
-                                if (redirectTarget) {
-                                    nav(redirectTarget);
-                                } else if (data.user?.role === "ADMIN") {
-                                    nav("/admin/dashboard");
-                                } else {
-                                    nav("/dashboard");
-                                }
-                            }, 500);
+                            finishAuthSession(data, nav);
                         } catch (err: any) {
                             notify.error(err.message || "Google sign-in error. Please try again.");
                         } finally {
@@ -208,7 +152,15 @@ export default component$(() => {
                         }
                     }
                 });
-                (window as any).google.accounts.id.prompt();
+                google.accounts.id.prompt((notification: any) => {
+                    if (
+                        notification?.isNotDisplayed?.() ||
+                        notification?.isSkippedMoment?.() ||
+                        notification?.isDismissedMoment?.()
+                    ) {
+                        isLoading.value = false;
+                    }
+                });
             } else {
                 throw new Error("Google Sign-In is initializing. Please try again in a moment.");
             }
@@ -302,7 +254,7 @@ export default component$(() => {
                 <div class="text-center mt-6 space-y-2">
                     <p class="text-xs text-neutral-500 dark:text-[#94a3b8]">
                         Don't have an account?{" "}
-                        <a href="/auth/signup" class="text-indigo-600 dark:text-indigo-400 hover:underline font-bold">
+                        <a href={signupHref.value} class="text-indigo-600 dark:text-indigo-400 hover:underline font-bold">
                             Create account
                         </a>
                     </p>

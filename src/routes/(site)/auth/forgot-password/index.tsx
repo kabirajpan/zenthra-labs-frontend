@@ -1,5 +1,5 @@
-import { API_BASE } from "~/lib/api";
-import { component$, useSignal, $ } from "@builder.io/qwik";
+import { apiFetchJson, warmUpBackend } from "~/lib/api";
+import { component$, useSignal, useVisibleTask$, $ } from "@builder.io/qwik";
 import { DocumentHead } from "@builder.io/qwik-city";
 
 export default component$(() => {
@@ -9,6 +9,10 @@ export default component$(() => {
     const errorMessage = useSignal("");
     const successMessage = useSignal("");
     const isLoading = useSignal(false);
+
+    useVisibleTask$(() => {
+        warmUpBackend();
+    });
 
     const handleResetRequest = $(async () => {
         const value = contactMethod.value === "email" ? email.value : phoneNumber.value;
@@ -26,18 +30,13 @@ export default component$(() => {
                 ? { email: value } 
                 : { phoneNumber: value };
 
-            const res = await fetch(`${API_BASE}/api/auth/forgot-password`, {
+            const data = await apiFetchJson("/api/auth/forgot-password", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify(payload),
             });
-
-            const data = await res.json();
-            if (!res.ok) {
-                throw new Error(data.error || "Request failed");
-            }
 
             successMessage.value = data.message || "A secure password reset link has been dispatched to your contact details.";
         } catch (err: any) {

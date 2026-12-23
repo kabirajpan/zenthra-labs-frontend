@@ -1,4 +1,12 @@
-import { API_BASE } from "~/lib/api";
+import {
+    GOOGLE_CLIENT_ID,
+    apiFetchJson,
+    buildAuthHref,
+    ensureGoogleGsi,
+    finishAuthSession,
+    setAuthCookie,
+    warmUpBackend,
+} from "~/lib/api";
 import { component$, useSignal, useVisibleTask$, $ } from "@builder.io/qwik";
 import { DocumentHead, useNavigate } from "@builder.io/qwik-city";
 
@@ -12,6 +20,7 @@ export default component$(() => {
     const errorMessage = useSignal("");
     const successMessage = useSignal("");
     const isLoading = useSignal(false);
+    const signinHref = useSignal("/auth/signin");
     const nav = useNavigate();
 
     const isVerifying = useSignal(false);
@@ -63,7 +72,7 @@ export default component$(() => {
         successMessage.value = "";
 
         try {
-            const res = await fetch(`${API_BASE}/api/auth/signup`, {
+            const data = await apiFetchJson("/api/auth/signup", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -71,21 +80,16 @@ export default component$(() => {
                 body: JSON.stringify(payload),
             });
 
-            const data = await res.json();
-            if (!res.ok) {
-                throw new Error(data.error || "Registration failed");
+            if (data.token) {
+                setAuthCookie(data.token);
             }
 
-            document.cookie = `zenthra_auth_token=${data.token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
-            
             if (data.verificationToken) {
                 isVerifying.value = true;
                 successMessage.value = `Account created! Please enter verification code: ${data.verificationToken}`;
             } else {
                 successMessage.value = "Registration successful! Redirecting...";
-                setTimeout(() => {
-                    nav("/dashboard");
-                }, 1200);
+                finishAuthSession(data, nav, 1000);
             }
         } catch (err: any) {
             errorMessage.value = err.message || "Something went wrong. Please try again.";
@@ -105,7 +109,7 @@ export default component$(() => {
         successMessage.value = "";
 
         try {
-            const res = await fetch(`${API_BASE}/api/auth/verify-email`, {
+            await apiFetchJson("/api/auth/verify-email", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -116,15 +120,8 @@ export default component$(() => {
                 }),
             });
 
-            const data = await res.json();
-            if (!res.ok) {
-                throw new Error(data.error || "Verification failed");
-            }
-
             successMessage.value = "Email verified successfully! Redirecting to workspace...";
-            setTimeout(() => {
-                nav("/dashboard");
-            }, 1200);
+            finishAuthSession({}, nav, 1000);
         } catch (err: any) {
             errorMessage.value = err.message || "Verification failed. Please check the code and try again.";
         } finally {
@@ -132,20 +129,23 @@ export default component$(() => {
         }
     });
 
-    const GOOGLE_CLIENT_ID = import.meta.env.PUBLIC_GOOGLE_CLIENT_ID || "512164843791-q6ivi4qlcsspupcfrouudrgau78siovd.apps.googleusercontent.com";
-
     const handleGoogleSignup = $(async () => {
         isLoading.value = true;
         errorMessage.value = "";
         successMessage.value = "";
 
         try {
-            if (typeof window !== "undefined" && (window as any).google?.accounts?.oauth2) {
-                const client = (window as any).google.accounts.oauth2.initTokenClient({
+            const google = await ensureGoogleGsi();
+            if (google?.accounts?.oauth2) {
+                const client = google.accounts.oauth2.initTokenClient({
                     client_id: GOOGLE_CLIENT_ID,
                     scope: "email profile openid",
+                    error_callback: () => {
+                        errorMessage.value = "Google sign-in popup was closed or blocked.";
+                        isLoading.value = false;
+                    },
                     callback: async (tokenResponse: any) => {
-                        if (tokenResponse.error) {
+                        if (tokenResponse.error || !tokenResponse.access_token) {
                             errorMessage.value = "Google sign-in was canceled or closed.";
                             isLoading.value = false;
                             return;
@@ -154,9 +154,12 @@ export default component$(() => {
                             const userRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
                                 headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
                             });
+                            if (!userRes.ok) {
+                                throw new Error("Failed to fetch Google account profile.");
+                            }
                             const userInfo = await userRes.json();
 
-                            const res = await fetch(`${API_BASE}/api/auth/google`, {
+                            const data = await apiFetchJson("/api/auth/google", {
                                 method: "POST",
                                 headers: {
                                     "Content-Type": "application/json",
@@ -169,22 +172,8 @@ export default component$(() => {
                                 }),
                             });
 
-                            const data = await res.json();
-                            if (!res.ok) {
-                                throw new Error(data.error || "Google registration failed");
-                            }
-
                             successMessage.value = "Google account linked successfully! Redirecting...";
-                            document.cookie = `zenthra_auth_token=${data.token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
-                            if (typeof window !== "undefined" && data.user) {
-                                localStorage.setItem("zenthra_user", JSON.stringify(data.user));
-                            }
-                            
-                            if (data.user?.role === "ADMIN") {
-                                nav("/admin");
-                            } else {
-                                nav("/dashboard");
-                            }
+                            finishAuthSession(data, nav, 300);
                         } catch (err: any) {
                             errorMessage.value = err.message || "Google sign-up error. Please try again.";
                         } finally {
@@ -193,13 +182,13 @@ export default component$(() => {
                     }
                 });
                 client.requestAccessToken();
-            } else if (typeof window !== "undefined" && (window as any).google?.accounts?.id) {
-                (window as any).google.accounts.id.initialize({
+            } else if (google?.accounts?.id) {
+                google.accounts.id.initialize({
                     client_id: GOOGLE_CLIENT_ID,
                     callback: async (response: any) => {
                         try {
-                            const payload = JSON.parse(atob(response.credential.split('.')[1]));
-                            const res = await fetch(`${API_BASE}/api/auth/google`, {
+                            const payload = JSON.parse(atob(response.credential.split(".")[1]));
+                            const data = await apiFetchJson("/api/auth/google", {
                                 method: "POST",
                                 headers: {
                                     "Content-Type": "application/json",
@@ -212,21 +201,8 @@ export default component$(() => {
                                 }),
                             });
 
-                            const data = await res.json();
-                            if (!res.ok) {
-                                throw new Error(data.error || "Google registration failed");
-                            }
-
                             successMessage.value = "Google account linked successfully! Redirecting...";
-                            document.cookie = `zenthra_auth_token=${data.token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
-                            
-                            setTimeout(() => {
-                                if (data.user?.role === "ADMIN") {
-                                    nav("/admin");
-                                } else {
-                                    nav("/dashboard");
-                                }
-                            }, 1000);
+                            finishAuthSession(data, nav, 800);
                         } catch (err: any) {
                             errorMessage.value = err.message || "Google sign-up error. Please try again.";
                         } finally {
@@ -234,7 +210,15 @@ export default component$(() => {
                         }
                     }
                 });
-                (window as any).google.accounts.id.prompt();
+                google.accounts.id.prompt((notification: any) => {
+                    if (
+                        notification?.isNotDisplayed?.() ||
+                        notification?.isSkippedMoment?.() ||
+                        notification?.isDismissedMoment?.()
+                    ) {
+                        isLoading.value = false;
+                    }
+                });
             } else {
                 throw new Error("Google Sign-In is initializing. Please try again in a moment.");
             }
@@ -245,72 +229,59 @@ export default component$(() => {
     });
 
     useVisibleTask$(() => {
-        const initGoogle = () => {
-            if (typeof window !== "undefined" && (window as any).google?.accounts?.id) {
-                (window as any).google.accounts.id.initialize({
-                    client_id: GOOGLE_CLIENT_ID,
-                    callback: async (response: any) => {
-                        isLoading.value = true;
-                        errorMessage.value = "";
-                        successMessage.value = "";
-                        try {
-                            const payload = JSON.parse(atob(response.credential.split('.')[1]));
-                            const res = await fetch(`${API_BASE}/api/auth/google`, {
-                                method: "POST",
-                                headers: {
-                                    "Content-Type": "application/json",
-                                },
-                                body: JSON.stringify({
-                                    googleId: payload.sub,
-                                    email: payload.email,
-                                    firstName: payload.given_name || payload.name || "User",
-                                    lastName: payload.family_name || "",
-                                }),
-                            });
+        signinHref.value = buildAuthHref("/auth/signin");
+        warmUpBackend();
+        ensureGoogleGsi()
+            .then((google) => {
+                if (google?.accounts?.id) {
+                    google.accounts.id.initialize({
+                        client_id: GOOGLE_CLIENT_ID,
+                        callback: async (response: any) => {
+                            isLoading.value = true;
+                            errorMessage.value = "";
+                            successMessage.value = "";
+                            try {
+                                const payload = JSON.parse(atob(response.credential.split(".")[1]));
+                                const data = await apiFetchJson("/api/auth/google", {
+                                    method: "POST",
+                                    headers: {
+                                        "Content-Type": "application/json",
+                                    },
+                                    body: JSON.stringify({
+                                        googleId: payload.sub,
+                                        email: payload.email,
+                                        firstName: payload.given_name || payload.name || "User",
+                                        lastName: payload.family_name || "",
+                                    }),
+                                });
 
-                            const data = await res.json();
-                            if (!res.ok) {
-                                throw new Error(data.error || "Google registration failed");
+                                successMessage.value = "Google account linked successfully! Redirecting...";
+                                finishAuthSession(data, nav, 800);
+                            } catch (err: any) {
+                                errorMessage.value = err.message || "Google sign-up error. Please try again.";
+                            } finally {
+                                isLoading.value = false;
                             }
-
-                            successMessage.value = "Google account linked successfully! Redirecting...";
-                            document.cookie = `zenthra_auth_token=${data.token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
-                            
-                            setTimeout(() => {
-                                if (data.user?.role === "ADMIN") {
-                                    nav("/admin");
-                                } else {
-                                    nav("/dashboard");
-                                }
-                            }, 1000);
-                        } catch (err: any) {
-                            errorMessage.value = err.message || "Google sign-up error. Please try again.";
-                        } finally {
-                            isLoading.value = false;
                         }
-                    }
-                });
-
-                const btnContainer = document.getElementById("google-signup-btn-container");
-                if (btnContainer) {
-                    btnContainer.innerHTML = "";
-                    (window as any).google.accounts.id.renderButton(btnContainer, {
-                        theme: "outline",
-                        size: "large",
-                        width: "100%",
-                        text: "continue_with"
                     });
+
+                    const btnContainer = document.getElementById("google-signup-btn-container");
+                    if (btnContainer) {
+                        btnContainer.innerHTML = "";
+                        google.accounts.id.renderButton(btnContainer, {
+                            theme: "outline",
+                            size: "large",
+                            width: "100%",
+                            text: "continue_with"
+                        });
+                    }
                 }
-            } else {
-                setTimeout(initGoogle, 300);
-            }
-        };
-        initGoogle();
+            })
+            .catch(() => {});
     });
 
     return (
         <section class="max-w-7xl mx-auto px-6 md:px-12 py-16 md:py-24 flex items-center justify-center min-h-[calc(100vh-16rem)] bg-theme-bg transition-colors duration-200">
-            <script src="https://accounts.google.com/gsi/client" async defer />
             <div class="w-full max-w-lg bg-theme-card border border-theme rounded-xl shadow-xl p-8 md:p-10 relative overflow-hidden transition-all">
                 <div class="text-center mb-8">
                     <h1 class="font-['Syne',sans-serif] text-3xl font-bold text-theme-primary mb-2">
@@ -465,7 +436,7 @@ export default component$(() => {
                 <div class="text-center mt-6 space-y-2">
                     <p class="text-xs text-theme-secondary">
                         Already have an account?{" "}
-                        <a href="/auth/signin" class="text-indigo-600 dark:text-indigo-400 hover:underline font-bold">
+                        <a href={signinHref.value} class="text-indigo-600 dark:text-indigo-400 hover:underline font-bold">
                             Sign In
                         </a>
                     </p>

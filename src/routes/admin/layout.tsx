@@ -1,4 +1,4 @@
-import { API_BASE } from "~/lib/api";
+import { API_BASE, ApiError, apiFetchJson, clearAuthSession } from "~/lib/api";
 import { component$, Slot, useSignal, useVisibleTask$, $, useStore, useContextProvider } from "@builder.io/qwik";
 import { useLocation, useNavigate, Link } from "@builder.io/qwik-city";
 import { AdminContext, AdminStoreState, getCachedAdminStore } from "~/stores/adminStore";
@@ -98,13 +98,9 @@ export default component$(() => {
         }
 
         try {
-            const res = await fetch(`${API_BASE}/api/auth/me`, {
+            const data = await apiFetchJson("/api/auth/me", {
                 headers: { Authorization: `Bearer ${token}` }
             });
-
-            if (!res.ok) throw new Error("Unauthorized");
-
-            const data = await res.json();
             if (data.user?.role !== "ADMIN") {
                 nav("/dashboard");
                 return;
@@ -113,16 +109,18 @@ export default component$(() => {
             user.value = data.user;
             localStorage.setItem("zenthra_admin_user", JSON.stringify(data.user));
             isAuthenticating.value = false;
-        } catch {
-            document.cookie = "zenthra_auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-            localStorage.removeItem("zenthra_admin_user");
-            nav("/auth/signin");
+        } catch (err) {
+            if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
+                clearAuthSession();
+                nav("/auth/signin");
+            } else {
+                isAuthenticating.value = false;
+            }
         }
     });
 
     const handleSignOut = $(() => {
-        document.cookie = "zenthra_auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-        localStorage.removeItem("zenthra_admin_user");
+        clearAuthSession();
         sessionStorage.removeItem("zenthra_admin_store_cache");
         window.location.href = "/";
     });
