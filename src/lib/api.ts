@@ -1,6 +1,8 @@
 import type { useNavigate } from "@builder.io/qwik-city";
 
-export const API_BASE = "https://zenthralabs-backend.onrender.com";
+export const API_BASE = (
+  import.meta.env.PUBLIC_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
 export const GOOGLE_CLIENT_ID =
   import.meta.env.PUBLIC_GOOGLE_CLIENT_ID ||
