@@ -1,5 +1,6 @@
 import { component$, useSignal } from "@builder.io/qwik";
 import type { DocumentHead } from "@builder.io/qwik-city";
+import { AFTER_MOTION_V3_BETA_APK_URL } from "~/lib/api";
 
 const SCREENSHOTS = [
     { src: "/assets/screenshots/after-motion/android-medium-1.png", title: "Timeline" },
@@ -77,6 +78,29 @@ export default component$(() => {
                                     class="flex items-center justify-center py-2.5 px-4 bg-white dark:bg-[#0e1017] border border-[#c6c5d3] dark:border-[#1e2230] hover:border-[#1E60FE] text-[#1b1b21] dark:text-white hover:text-[#1E60FE] font-medium rounded-[4px] text-xs sm:text-sm transition-all shadow-sm"
                                 >
                                     Pro Pricing
+                                </a>
+                            </div>
+
+                            {/* After Motion v3 Beta Testing APK */}
+                            <div class="rounded-[6px] border border-[#1E60FE]/40 bg-[#1E60FE]/5 dark:bg-[#1E60FE]/10 p-3.5 space-y-2.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-['Syne',sans-serif] text-xs sm:text-sm font-bold text-[#1b1b21] dark:text-white">
+                                        After Motion v3.0.0-beta
+                                    </span>
+                                    <span class="text-[10px] font-['JetBrains_Mono',monospace] uppercase tracking-wider px-2 py-0.5 rounded-[4px] bg-[#1E60FE]/15 text-[#1E60FE] dark:text-[#60a5fa] font-semibold">
+                                        Testing APK
+                                    </span>
+                                </div>
+                                <p class="text-xs text-[#454651] dark:text-[#94a3b8] leading-relaxed">
+                                    Early Rust-engine beta for Android (arm64-v8a). Installs separately alongside Play Store v2.
+                                </p>
+                                <a
+                                    href={AFTER_MOTION_V3_BETA_APK_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="flex items-center justify-center w-full py-2 px-4 bg-[#12131a] hover:bg-[#1b1c26] dark:bg-white dark:hover:bg-[#e2e8f0] text-white dark:text-[#0b0d14] font-semibold rounded-[4px] text-xs sm:text-sm transition-all shadow-sm"
+                                >
+                                    Download v3 Beta APK &rarr;
                                 </a>
                             </div>
 

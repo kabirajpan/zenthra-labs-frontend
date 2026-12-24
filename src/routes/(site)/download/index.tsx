@@ -1,5 +1,6 @@
 import { component$, useSignal } from "@builder.io/qwik";
 import type { DocumentHead } from "@builder.io/qwik-city";
+import { AFTER_MOTION_V3_BETA_APK_URL } from "~/lib/api";
 
 interface ApplicationCard {
     id: string;
@@ -70,7 +71,7 @@ const APPLICATIONS: ApplicationCard[] = [
         title: "After Motion",
         description: "Shape the Motion. High-performance on-device motion graphics & video editor. Edit multitrack timelines at 60 FPS previews with bezier curves, zero telemetry, and Pro features. Desktop suite coming soon.",
         status: "active",
-        statusLabel: "v2.4.8 (Google Play)",
+        statusLabel: "v2.8.0 (Play) · v3.0.0-beta (APK)",
         platforms: ["Android", "Windows (Soon)", "macOS (Soon)"],
         link: "https://play.google.com/store/apps/details?id=com.aftermotion.app",
         icon: (
@@ -278,20 +279,30 @@ export default component$(() => {
                             {/* Download Action */}
                             {isActive ? (
                                 app.id === "after-motion" ? (
-                                    <a
-                                        href={app.link}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="py-2.5 px-4 bg-[#12131a] hover:bg-[#1b1c26] text-white text-sm font-semibold rounded-[6px] text-center transition-all shadow-md border border-[#2a2a38] flex items-center justify-center gap-2"
-                                    >
-                                        <svg width="18" height="18" viewBox="0 0 24 24" class="shrink-0">
-                                            <path fill="#EA4335" d="M3.6 2.2C3.2 2.6 3 3.2 3 4v16c0 .8.2 1.4.6 1.8l.1.1 9-9v-.2L3.7 2.1l-.1.1z"/>
-                                            <path fill="#FBBC04" d="M15.7 15.9l-3-3v-.2l3-3 .1.1 3.5 2c1 .6 1 1.5 0 2.1l-3.6 2z"/>
-                                            <path fill="#4285F4" d="M12.7 12.7L3.6 21.8c.4.4.9.4 1.5.1l10.6-6-3-3.2z"/>
-                                            <path fill="#34A853" d="M12.7 11.3l3-3L5.1 2.3c-.6-.3-1.1-.3-1.5.1l9.1 8.9z"/>
-                                        </svg>
-                                        <span>Get on Google Play</span>
-                                    </a>
+                                    <div class="flex flex-col gap-2">
+                                        <a
+                                            href={app.link}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="py-2.5 px-4 bg-[#12131a] hover:bg-[#1b1c26] text-white text-sm font-semibold rounded-[6px] text-center transition-all shadow-md border border-[#2a2a38] flex items-center justify-center gap-2"
+                                        >
+                                            <svg width="18" height="18" viewBox="0 0 24 24" class="shrink-0">
+                                                <path fill="#EA4335" d="M3.6 2.2C3.2 2.6 3 3.2 3 4v16c0 .8.2 1.4.6 1.8l.1.1 9-9v-.2L3.7 2.1l-.1.1z"/>
+                                                <path fill="#FBBC04" d="M15.7 15.9l-3-3v-.2l3-3 .1.1 3.5 2c1 .6 1 1.5 0 2.1l-3.6 2z"/>
+                                                <path fill="#4285F4" d="M12.7 12.7L3.6 21.8c.4.4.9.4 1.5.1l10.6-6-3-3.2z"/>
+                                                <path fill="#34A853" d="M12.7 11.3l3-3L5.1 2.3c-.6-.3-1.1-.3-1.5.1l9.1 8.9z"/>
+                                            </svg>
+                                            <span>Get on Google Play</span>
+                                        </a>
+                                        <a
+                                            href={AFTER_MOTION_V3_BETA_APK_URL}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="py-2 px-4 bg-[#1E60FE]/10 hover:bg-[#1E60FE]/20 text-[#1E60FE] dark:text-[#60a5fa] text-xs font-semibold rounded-[6px] text-center transition-all border border-[#1E60FE]/40"
+                                        >
+                                            Download v3.0.0-beta APK (Testing)
+                                        </a>
+                                    </div>
                                 ) : (
                                     <a
                                         href={app.link}

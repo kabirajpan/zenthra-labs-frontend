@@ -4,6 +4,9 @@ export const API_BASE = (
   import.meta.env.PUBLIC_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
+export const AFTER_MOTION_V3_BETA_APK_URL =
+  "https://drive.google.com/file/d/1Hmcrlu5xeUAnc3HpQszdU5Yum7Sg7iSq/view?usp=sharing";
+
 export const GOOGLE_CLIENT_ID =
   import.meta.env.PUBLIC_GOOGLE_CLIENT_ID ||
   "512164843791-q6ivi4qlcsspupcfrouudrgau78siovd.apps.googleusercontent.com";
